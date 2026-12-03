@@ -1,16 +1,18 @@
 {
     "name": "np-bookstore",
     "private": true,
-    "description": "Website bán sách N&P - bản Node.js (NestJS) + React",
+    "description": "Website bán sách N&P - Node.js (Express, JavaScript) + React",
     "engines": {
-      "node": ">=20.19.0"
+        "node": ">=20.19.0"
     },
     "scripts": {
-      "db:up": "docker compose up -d mysql",
-      "db:down": "docker compose down",
-      "db:reset": "docker compose down -v && docker compose up -d mysql",
-      "db:logs": "docker compose logs -f mysql",
-      "db:check": "bash scripts/db-check.sh",
-      "mail:up": "docker compose --profile mail up -d mailpit"
+        "db:up": "docker compose up -d mysql",
+        "db:down": "docker compose down",
+        "db:reset": "docker compose down -v && docker compose up -d mysql",
+        "db:logs": "docker compose logs -f mysql",
+        "db:check": "bash scripts/db-check.sh",
+        "mail:up": "docker compose --profile mail up -d mailpit",
+        "dev:api": "npm --prefix apps/api run dev",
+        "test:api": "npm --prefix apps/api run test:all"
     }
-  }
+}
