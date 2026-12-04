@@ -45,13 +45,17 @@ function renderCell(column, book) {
             )}
           </div>
           <div className="min-w-0">
-            <p className="max-w-xs truncate font-semibold text-slate-900">{book.title}</p>
-            <p className="truncate text-xs text-slate-500">{book.author || 'Chưa rõ tác giả'}</p>
+            <p className="max-w-[260px] truncate font-semibold text-slate-900" title={book.title}>{book.title}</p>
+            <p className="max-w-[260px] truncate text-xs text-slate-500">{book.author || 'Chưa rõ tác giả'}</p>
           </div>
         </div>
       );
     case 'category':
-      return <Badge tone="slate">{book.category || 'Chưa phân loại'}</Badge>;
+      return (
+        <span className="block max-w-[180px] truncate" title={book.category || ''}>
+          <Badge tone="slate">{book.category || 'Chưa phân loại'}</Badge>
+        </span>
+      );
     case 'price':
       return <span className="font-semibold text-slate-900 whitespace-nowrap tabular-nums">{formatCurrency(book.price)}</span>;
     case 'stock':
@@ -87,15 +91,15 @@ const alignClass = (column) => (column.align === 'right' ? 'text-right' : column
 function SkeletonRows({ columns, count = 5 }) {
   return Array.from({ length: count }, (_, i) => (
     <tr key={i}>
-      <td className="px-4 py-4">
+      <td className="px-3 py-4">
         <div className="h-4 w-4 animate-pulse rounded bg-slate-100" />
       </td>
       {columns.map((c) => (
-        <td key={c.key} className="px-4 py-4">
+        <td key={c.key} className="px-3 py-4">
           <div className={`h-4 animate-pulse rounded bg-slate-100 ${c.key === 'title' ? 'w-48' : 'w-16'}`} />
         </td>
       ))}
-      <td className="px-4 py-4" />
+      <td className="px-3 py-4" />
     </tr>
   ));
 }
@@ -357,8 +361,8 @@ export default function BooksPage() {
 
       <Card className="overflow-hidden">
         {/* ----- Thanh công cụ ----- */}
-        <div className="flex items-center gap-3 border-b border-slate-100 p-4">
-          <label className="flex flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-500/10">
+        <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
+          <label className="flex min-w-[260px] flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-500/10">
             <MaterialIcon className="text-[20px] text-slate-400">search</MaterialIcon>
             <input
               ref={searchRef}
@@ -372,7 +376,7 @@ export default function BooksPage() {
             <kbd className="rounded border border-slate-200 bg-white px-1.5 font-sans text-[10px] text-slate-400">⌘F</kbd>
           </label>
           <div className="flex shrink-0 items-center gap-2">
-            <select aria-label="Lọc theo danh mục" className={selectClass} value={category} onChange={(e) => { setCategory(e.target.value); setPage(0); }}>
+            <select aria-label="Lọc theo danh mục" className={`${selectClass} w-52 truncate`} value={category} onChange={(e) => { setCategory(e.target.value); setPage(0); }}>
               <option value="">Tất cả danh mục</option>
               {categories.map((c) => (
                 <option key={c} value={c}>
@@ -380,7 +384,7 @@ export default function BooksPage() {
                 </option>
               ))}
             </select>
-            <select aria-label="Sắp xếp" className={selectClass} value={sort} onChange={(e) => { setSort(e.target.value); setPage(0); }}>
+            <select aria-label="Sắp xếp" className={`${selectClass} w-40`} value={sort} onChange={(e) => { setSort(e.target.value); setPage(0); }}>
               {SORT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -431,7 +435,7 @@ export default function BooksPage() {
           <table className="w-full border-collapse text-left text-sm">
             <thead className="bg-slate-50/80">
               <tr className="border-b border-slate-100">
-                <th className="w-12 px-4 py-3">
+                <th className="w-12 px-3 py-3">
                   <input
                     type="checkbox"
                     className="h-4 w-4 accent-blue-600"
@@ -444,11 +448,11 @@ export default function BooksPage() {
                   />
                 </th>
                 {visibleColumns.map((column) => (
-                  <th key={column.key} className={`px-4 py-3 text-xs font-semibold whitespace-nowrap text-slate-500 ${alignClass(column)}`}>
+                  <th key={column.key} className={`px-3 py-3 text-xs font-semibold whitespace-nowrap text-slate-500 ${alignClass(column)}`}>
                     {column.label}
                   </th>
                 ))}
-                <th className="px-4 py-3 text-right text-xs font-semibold text-slate-500">Thao tác</th>
+                <th className="sticky right-0 bg-slate-50 px-3 py-3 text-right text-xs font-semibold text-slate-500 shadow-[inset_1px_0_0_0_#f1f5f9]">Thao tác</th>
               </tr>
             </thead>
             <tbody className={`divide-y divide-slate-100 transition-opacity ${loading && books.length > 0 ? 'opacity-60' : ''}`}>
@@ -484,19 +488,19 @@ export default function BooksPage() {
                   <tr
                     key={book.id}
                     aria-selected={isActive}
-                    className={`group cursor-pointer transition-colors ${isActive ? 'bg-blue-50/70 shadow-[inset_3px_0_0_0_#2563eb]' : isChecked ? 'bg-blue-50/30' : 'hover:bg-slate-50'}`}
+                    className={`group cursor-pointer transition-colors ${isActive ? 'bg-blue-50 shadow-[inset_3px_0_0_0_#2563eb]' : isChecked ? 'bg-[#f5f8ff]' : 'bg-white hover:bg-slate-50'}`}
                     onClick={() => setActiveIndex(index)}
                     onDoubleClick={() => setDialog({ type: 'detail', book })}
                   >
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" className="h-4 w-4 accent-blue-600" aria-label={`Chọn ${book.title}`} checked={isChecked} onChange={() => toggleOne(book.id)} />
                     </td>
                     {visibleColumns.map((column) => (
-                      <td key={column.key} className={`px-4 py-3 ${alignClass(column)}`}>
+                      <td key={column.key} className={`px-3 py-3 ${alignClass(column)}`}>
                         {renderCell(column, book)}
                       </td>
                     ))}
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                    <td className="sticky right-0 bg-inherit px-3 py-3 shadow-[inset_1px_0_0_0_#f1f5f9]" onClick={(e) => e.stopPropagation()}>
                       <div className="flex justify-end gap-0.5 opacity-70 transition group-hover:opacity-100">
                         <IconButton icon="visibility" label={`Xem ${book.title}`} onClick={() => setDialog({ type: 'detail', book })} />
                         <IconButton icon="edit" tone="blue" label={`Sửa ${book.title}`} onClick={() => openEdit(book)} />
