@@ -28,6 +28,16 @@ const envSchema = z.object({
 
   // Danh sách origin được phép gọi API, cách nhau bằng dấu phẩy
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
+
+  // ----- Xác thực (JWT) -----
+  JWT_SECRET: z
+    .string()
+    .min(64, 'JWT_SECRET phải dài ít nhất 64 ký tự (tạo bằng: openssl rand -hex 64)'),
+  JWT_ISSUER: z.string().default('np-bookstore'),
+  ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().positive().default(900), // 15 phút
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  // Số request tối đa / 15 phút / IP cho các API đăng nhập, đăng ký
+  AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -42,3 +52,5 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === 'production';
+/** Đang chạy bằng Vitest (dùng để nới giới hạn rate limit khi test) */
+export const isTest = env.NODE_ENV === 'test' || Boolean(process.env.VITEST);

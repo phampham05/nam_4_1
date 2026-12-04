@@ -1,4 +1,7 @@
+import { authDocs } from '../modules/auth/auth.docs.js';
 import { healthDocs } from '../modules/health/health.routes.js';
+import { roleDocs } from '../modules/roles/role.docs.js';
+import { userDocs } from '../modules/users/user.docs.js';
 
 /**
  * Tài liệu OpenAPI (Swagger). Mỗi module tự khai báo phần docs của mình
@@ -9,7 +12,10 @@ export const openApiSpec = {
   info: {
     title: 'N&P Bookstore API',
     version: '1.0.0',
-    description: 'REST API website bán sách N&P (Node.js + Express)',
+    description:
+      'REST API website bán sách N&P (Node.js + Express).\n\n' +
+      'Cách thử API cần đăng nhập: gọi POST /auth/token, copy giá trị result.token, ' +
+      'bấm nút "Authorize" và dán token vào.',
   },
   servers: [{ url: '/' }],
   components: {
@@ -19,5 +25,8 @@ export const openApiSpec = {
   },
   paths: {
     ...healthDocs,
+    ...authDocs,
+    ...userDocs,
+    ...roleDocs,
   },
 };
