@@ -36,6 +36,10 @@ export async function getBook(id) {
   return repo.toBookView(row);
 }
 
+export function getStats() {
+  return repo.getBookStats(pool);
+}
+
 export function getCategories() {
   return repo.listCategories(pool);
 }

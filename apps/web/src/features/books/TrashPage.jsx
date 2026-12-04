@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import MaterialIcon from '../../components/MaterialIcon.jsx';
 import Pagination from '../../components/Pagination.jsx';
 import { useToast } from '../../components/Toast.jsx';
+import Button from '../../components/ui/Button.jsx';
+import Card from '../../components/ui/Card.jsx';
+import EmptyState from '../../components/ui/EmptyState.jsx';
+import PageHeader from '../../components/ui/PageHeader.jsx';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue.js';
 import { useKeyboardShortcuts } from '../../hooks/useKeyboardShortcuts.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatCurrency, formatDateTime } from '../../lib/format.js';
 import { booksApi } from './booksApi.js';
 
-const th = 'px-4 py-3 text-[10px] font-extrabold tracking-widest text-slate-400 uppercase';
-
 /** Thùng rác: sách đã xóa mềm, có thể khôi phục 1 hoặc nhiều sách */
 export default function TrashPage() {
   const toast = useToast();
+  const navigate = useNavigate();
   const searchRef = useRef(null);
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search.trim());
@@ -98,63 +102,70 @@ export default function TrashPage() {
 
   return (
     <>
-      <div className="mb-8">
-        <p className="mb-2 text-xs font-medium tracking-widest text-slate-400 uppercase">Quản trị / Sách / Thùng rác</p>
-        <h2 className="text-3xl font-extrabold tracking-tight text-slate-900">Thùng rác</h2>
-        <p className="mt-1 text-slate-500">Sách đã xóa không hiển thị cho khách hàng. Bạn có thể khôi phục bất cứ lúc nào.</p>
-      </div>
+      <PageHeader
+        title="Thùng rác"
+        description="Sách đã xóa không hiển thị cho khách hàng. Bạn có thể khôi phục bất cứ lúc nào."
+        actions={
+          <Button icon="arrow_back" onClick={() => navigate('/admin/books')}>
+            Về danh sách sách
+          </Button>
+        }
+      />
 
-      <section className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-100 bg-white p-2 shadow-sm">
-        <label className="flex min-w-64 flex-1 items-center gap-2 rounded-lg bg-slate-50 px-3 py-2">
-          <MaterialIcon className="text-lg text-slate-400">search</MaterialIcon>
-          <input ref={searchRef} type="search" aria-label="Tìm trong thùng rác" placeholder="Tìm theo tên sách, tác giả..." className="w-full bg-transparent text-sm outline-none" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </label>
-        <button type="button" disabled={selected.size === 0 || busy} className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-40" onClick={() => restore([...selected])}>
-          <MaterialIcon className="text-lg">restore_from_trash</MaterialIcon>
-          Khôi phục {selected.size > 0 ? `(${selected.size})` : ''}
-        </button>
-      </section>
+      <Card className="overflow-hidden">
+        <div className="flex items-center gap-3 border-b border-slate-100 p-4">
+          <label className="flex flex-1 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-500/10">
+            <MaterialIcon className="text-[20px] text-slate-400">search</MaterialIcon>
+            <input ref={searchRef} type="search" aria-label="Tìm trong thùng rác" placeholder="Tìm theo tên sách, tác giả..." className="w-full bg-transparent text-sm outline-none placeholder:text-slate-400" value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <Button variant="primary" icon="restore_from_trash" disabled={selected.size === 0 || busy} onClick={() => restore([...selected])}>
+            Khôi phục {selected.size > 0 ? `(${selected.size})` : ''}
+          </Button>
+        </div>
 
-      {error ? <p role="alert" className="mb-4 rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="m-4 flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">
+            <MaterialIcon className="text-[18px]">error</MaterialIcon>
+            {error}
+          </p>
+        ) : null}
 
-      <div className="overflow-hidden rounded-lg border border-slate-100 bg-white shadow-sm">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/50">
-                <th className="w-10 px-4 py-3">
-                  <input type="checkbox" aria-label="Chọn tất cả" checked={allSelected} onChange={toggleAll} />
+        <div className="thin-scroll overflow-x-auto">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead className="bg-slate-50/80">
+              <tr className="border-b border-slate-100 text-xs font-semibold text-slate-500">
+                <th className="w-12 px-4 py-3">
+                  <input type="checkbox" className="h-4 w-4 accent-blue-600" aria-label="Chọn tất cả" checked={allSelected} onChange={toggleAll} />
                 </th>
-                <th className={th}>Sách</th>
-                <th className={`${th} text-right`}>Giá bán</th>
-                <th className={th}>Thời điểm xóa</th>
-                <th className={`${th} text-right`}>Thao tác</th>
+                <th className="px-4 py-3">Sách</th>
+                <th className="px-4 py-3 text-right">Giá bán</th>
+                <th className="px-4 py-3">Thời điểm xóa</th>
+                <th className="px-4 py-3 text-right">Thao tác</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className={`divide-y divide-slate-100 ${loading ? 'opacity-60' : ''}`}>
               {!loading && books.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-6 py-10 text-center text-sm text-slate-500">
-                    Thùng rác trống.
+                  <td colSpan={5}>
+                    <EmptyState icon="delete_sweep" title="Thùng rác trống" description="Sách bị xóa sẽ xuất hiện ở đây để bạn có thể khôi phục." />
                   </td>
                 </tr>
               ) : null}
               {books.map((book) => (
-                <tr key={book.id} className="hover:bg-slate-50/60">
+                <tr key={book.id} className={selected.has(book.id) ? 'bg-blue-50/30' : 'hover:bg-slate-50'}>
                   <td className="px-4 py-3">
-                    <input type="checkbox" aria-label={`Chọn ${book.title}`} checked={selected.has(book.id)} onChange={() => toggleOne(book.id)} />
+                    <input type="checkbox" className="h-4 w-4 accent-blue-600" aria-label={`Chọn ${book.title}`} checked={selected.has(book.id)} onChange={() => toggleOne(book.id)} />
                   </td>
                   <td className="px-4 py-3">
-                    <p className="font-bold text-slate-900">{book.title}</p>
-                    <p className="text-xs text-slate-500">{book.author || '—'}</p>
+                    <p className="font-semibold text-slate-900">{book.title}</p>
+                    <p className="text-xs text-slate-500">{book.author || 'Chưa rõ tác giả'}</p>
                   </td>
-                  <td className="px-4 py-3 text-right font-semibold">{formatCurrency(book.price)}</td>
-                  <td className="px-4 py-3 text-sm text-slate-600">{formatDateTime(book.deletedAt)}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-slate-900 whitespace-nowrap tabular-nums">{formatCurrency(book.price)}</td>
+                  <td className="px-4 py-3 text-slate-600">{formatDateTime(book.deletedAt)}</td>
                   <td className="px-4 py-3 text-right">
-                    <button type="button" disabled={busy} aria-label={`Khôi phục ${book.title}`} className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-600 hover:bg-blue-50 hover:text-blue-600 disabled:opacity-40" onClick={() => restore([book.id])}>
-                      <MaterialIcon className="text-base">restore</MaterialIcon>
+                    <Button size="sm" icon="restore" disabled={busy} aria-label={`Khôi phục ${book.title}`} onClick={() => restore([book.id])}>
                       Khôi phục
-                    </button>
+                    </Button>
                   </td>
                 </tr>
               ))}
@@ -172,7 +183,7 @@ export default function TrashPage() {
             setPage(0);
           }}
         />
-      </div>
+      </Card>
     </>
   );
 }

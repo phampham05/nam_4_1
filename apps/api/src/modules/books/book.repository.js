@@ -119,6 +119,32 @@ export async function findBookStates(db, ids) {
   return result;
 }
 
+/**
+ * Số liệu tổng quan cho trang quản trị.
+ * "Sắp hết" = còn 1-9 cuốn (cùng quy ước với nhãn tình trạng kho trên giao diện).
+ */
+export async function getBookStats(db) {
+  const [[active]] = await db.query(
+    `SELECT COUNT(*) AS total,
+            COALESCE(SUM(stock BETWEEN 1 AND 9), 0) AS low_stock,
+            COALESCE(SUM(COALESCE(stock, 0) = 0), 0) AS out_of_stock,
+            COALESCE(SUM(COALESCE(stock, 0)), 0) AS total_stock,
+            COALESCE(SUM(price * COALESCE(stock, 0)), 0) AS inventory_value
+     FROM book WHERE deleted_at IS NULL`,
+  );
+  const [[trash]] = await db.query('SELECT COUNT(*) AS deleted FROM book WHERE deleted_at IS NOT NULL');
+
+  // SUM/COUNT của MySQL có thể trả về dạng chuỗi -> đổi sang số
+  return {
+    totalBooks: Number(active.total),
+    lowStock: Number(active.low_stock),
+    outOfStock: Number(active.out_of_stock),
+    totalStock: Number(active.total_stock),
+    inventoryValue: Number(active.inventory_value),
+    deletedBooks: Number(trash.deleted),
+  };
+}
+
 export async function listCategories(db) {
   const [rows] = await db.query(
     `SELECT DISTINCT category FROM book

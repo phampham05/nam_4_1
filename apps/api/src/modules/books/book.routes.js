@@ -28,6 +28,10 @@ bookRouter.get('/categories', async (req, res) => {
 
 // ===== Quản trị (đặt TRƯỚC /:id để không bị hiểu nhầm là id) =====
 
+bookRouter.get('/stats', canManageBooks, async (req, res) => {
+  res.json(ok(await bookService.getStats()));
+});
+
 bookRouter.get('/trash', canManageBooks, async (req, res) => {
   res.json(ok(await bookService.getDeletedBooks(bookListQuerySchema.parse(req.query))));
 });

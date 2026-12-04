@@ -69,6 +69,9 @@ export const bookDocs = {
   '/books/bulk-restore': {
     post: { tags, summary: 'Khôi phục nhiều sách', security: secured, requestBody: idsBody, responses: stdResponses(manage) },
   },
+  '/books/stats': {
+    get: { tags, summary: 'Thống kê nhanh: tổng số sách, sắp hết, hết hàng, giá trị tồn kho, số sách trong thùng rác', security: secured, responses: stdResponses(manage) },
+  },
   '/books/trash': {
     get: { tags, summary: 'Thùng rác: sách đã xóa mềm', security: secured, parameters: listParams.slice(0, 2).concat(listParams.slice(3)), responses: stdResponses(manage) },
   },

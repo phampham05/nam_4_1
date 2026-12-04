@@ -5,9 +5,9 @@ const ToastContext = createContext(null);
 let nextId = 1;
 
 const STYLES = {
-  success: { wrap: 'border-green-200 bg-green-50 text-green-800', icon: 'check_circle' },
-  error: { wrap: 'border-red-200 bg-red-50 text-red-800', icon: 'error' },
-  info: { wrap: 'border-blue-200 bg-blue-50 text-blue-800', icon: 'info' },
+  success: { icon: 'check_circle', color: 'text-emerald-500' },
+  error: { icon: 'error', color: 'text-red-500' },
+  info: { icon: 'info', color: 'text-blue-500' },
 };
 
 /** Thông báo nhỏ góc màn hình, tự ẩn sau vài giây */
@@ -19,7 +19,7 @@ export function ToastProvider({ children }) {
   const show = useCallback(
     (type, message) => {
       const id = nextId++;
-      setToasts((list) => [...list, { id, type, message }]);
+      setToasts((list) => [...list.slice(-3), { id, type, message }]);
       setTimeout(() => dismiss(id), 4000);
     },
     [dismiss],
@@ -37,15 +37,17 @@ export function ToastProvider({ children }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed right-6 bottom-6 z-[60] flex w-80 flex-col gap-2" aria-live="polite">
+      <div className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-[calc(100%-2rem)] max-w-sm flex-col gap-2" aria-live="polite">
         {toasts.map((toast) => {
           const style = STYLES[toast.type] ?? STYLES.info;
           return (
-            <div key={toast.id} role="status" className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-sm shadow-lg ${style.wrap}`}>
-              <MaterialIcon className="text-lg">{style.icon}</MaterialIcon>
-              <span className="flex-1">{toast.message}</span>
-              <button type="button" aria-label="Đóng thông báo" onClick={() => dismiss(toast.id)}>
-                <MaterialIcon className="text-base">close</MaterialIcon>
+            <div key={toast.id} role="status" className="pointer-events-auto flex items-start gap-3 rounded-xl bg-white px-4 py-3 text-sm text-slate-700 shadow-lg ring-1 ring-slate-900/10">
+              <MaterialIcon className={`text-[20px] ${style.color}`} fill>
+                {style.icon}
+              </MaterialIcon>
+              <span className="flex-1 pt-0.5">{toast.message}</span>
+              <button type="button" aria-label="Đóng thông báo" className="text-slate-400 hover:text-slate-700" onClick={() => dismiss(toast.id)}>
+                <MaterialIcon className="text-[18px]">close</MaterialIcon>
               </button>
             </div>
           );

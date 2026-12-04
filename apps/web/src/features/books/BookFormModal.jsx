@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import MaterialIcon from '../../components/MaterialIcon.jsx';
 import Modal from '../../components/Modal.jsx';
+import Button from '../../components/ui/Button.jsx';
+import { inputClass, labelClass } from '../../components/ui/styles.js';
 import { errorMessage } from '../../lib/errors.js';
 import { booksApi } from './booksApi.js';
 
@@ -22,6 +24,15 @@ const toForm = (book) =>
 
 /** Chuỗi rỗng -> null (để backend lưu NULL thay vì chuỗi rỗng) */
 const blankToNull = (value) => (value.trim() === '' ? null : value.trim());
+
+function Section({ title, children }) {
+  return (
+    <fieldset className="grid grid-cols-2 gap-4">
+      <legend className="mb-3 text-xs font-semibold tracking-wider text-slate-400 uppercase">{title}</legend>
+      {children}
+    </fieldset>
+  );
+}
 
 /** Hộp thoại thêm / sửa sách (dùng chung) */
 export default function BookFormModal({ book, categories = [], onClose, onSaved }) {
@@ -73,82 +84,98 @@ export default function BookFormModal({ book, categories = [], onClose, onSaved 
     }
   };
 
-  const inputClass =
-    'w-full rounded-lg border-none bg-slate-100 px-4 py-2.5 text-slate-900 outline-none placeholder:text-slate-400 focus:bg-white focus:ring-2 focus:ring-blue-500/20';
-  const labelClass = 'mb-1.5 block px-1 text-xs font-semibold text-slate-500';
-
   return (
-    <Modal title={isEdit ? 'Cập nhật sách' : 'Thêm sách mới'} size="lg" onClose={onClose}>
-      <form className="flex flex-col gap-6 md:flex-row" onSubmit={handleSubmit}>
-        <div className="md:w-1/3">
+    <Modal
+      title={isEdit ? 'Cập nhật sách' : 'Thêm sách mới'}
+      description={isEdit ? book.title : 'Điền thông tin sách, các trường có dấu * là bắt buộc'}
+      icon={isEdit ? 'edit_note' : 'add_circle'}
+      size="lg"
+      onClose={onClose}
+    >
+      <form id="book-form" className="flex gap-6" onSubmit={handleSubmit}>
+        {/* Ảnh bìa */}
+        <div className="w-56 shrink-0">
           <span className={labelClass}>Ảnh bìa</span>
-          <label className="flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 p-4 hover:border-blue-300 hover:bg-blue-50/40">
+          <label className="group relative flex aspect-[3/4] w-full cursor-pointer flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border-2 border-dashed border-slate-200 bg-slate-50 p-4 text-center transition hover:border-blue-400 hover:bg-blue-50/40">
             {form.image ? (
-              <img alt="Ảnh bìa" className="h-full w-full rounded-lg object-cover" src={form.image} />
+              <>
+                <img alt="Ảnh bìa" className="absolute inset-0 h-full w-full object-cover" src={form.image} />
+                <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-900/70 to-transparent px-3 py-3 text-xs font-medium text-white opacity-0 transition group-hover:opacity-100">
+                  Bấm để đổi ảnh
+                </span>
+              </>
             ) : (
               <>
-                <MaterialIcon className="text-4xl text-slate-400">add_photo_alternate</MaterialIcon>
-                <span className="text-center text-sm text-slate-600">{uploading ? 'Đang tải ảnh...' : 'Bấm để tải ảnh bìa'}</span>
-                <span className="text-xs text-slate-400">JPG, PNG, WEBP - tối đa 2MB</span>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-blue-600 shadow-xs ring-1 ring-slate-200">
+                  <MaterialIcon className={uploading ? 'animate-spin' : ''}>{uploading ? 'progress_activity' : 'add_photo_alternate'}</MaterialIcon>
+                </span>
+                <span className="text-sm font-medium text-slate-700">{uploading ? 'Đang tải ảnh...' : 'Tải ảnh bìa lên'}</span>
+                <span className="text-xs text-slate-400">JPG, PNG, WEBP · tối đa 2MB</span>
               </>
             )}
             <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label="Tải ảnh bìa" onChange={handleUpload} />
           </label>
-        </div>
-
-        <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-2">
-          <label className="md:col-span-2">
-            <span className={labelClass}>Tên sách *</span>
-            <input className={inputClass} required maxLength={255} autoFocus value={form.title} onChange={update('title')} />
-          </label>
-          <label>
-            <span className={labelClass}>Tác giả</span>
-            <input className={inputClass} maxLength={255} value={form.author} onChange={update('author')} />
-          </label>
-          <label>
-            <span className={labelClass}>Danh mục</span>
-            <input className={inputClass} maxLength={255} list="book-categories" value={form.category} onChange={update('category')} />
-            <datalist id="book-categories">
-              {categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </label>
-          <label>
-            <span className={labelClass}>Giá bán (₫) *</span>
-            <input className={inputClass} type="number" min="0" step="1000" required value={form.price} onChange={update('price')} />
-          </label>
-          <label>
-            <span className={labelClass}>Tồn kho</span>
-            <input className={inputClass} type="number" min="0" step="1" value={form.stock} onChange={update('stock')} />
-          </label>
-          <label>
-            <span className={labelClass}>Đánh giá (0–5)</span>
-            <input className={inputClass} type="number" min="0" max="5" step="0.1" value={form.rating} onChange={update('rating')} />
-          </label>
-          <label>
-            <span className={labelClass}>Link ảnh</span>
+          <label className="mt-3 block">
+            <span className={labelClass}>Hoặc dán link ảnh</span>
             <input className={inputClass} type="url" placeholder="https://..." maxLength={255} value={form.image} onChange={update('image')} />
           </label>
-          <label className="md:col-span-2">
+        </div>
+
+        <div className="flex flex-1 flex-col gap-6">
+          <Section title="Thông tin cơ bản">
+            <label className="col-span-2">
+              <span className={labelClass}>Tên sách *</span>
+              <input className={inputClass} required maxLength={255} autoFocus placeholder="Ví dụ: Đắc Nhân Tâm" value={form.title} onChange={update('title')} />
+            </label>
+            <label>
+              <span className={labelClass}>Tác giả</span>
+              <input className={inputClass} maxLength={255} value={form.author} onChange={update('author')} />
+            </label>
+            <label>
+              <span className={labelClass}>Danh mục</span>
+              <input className={inputClass} maxLength={255} list="book-categories" placeholder="Chọn hoặc nhập mới" value={form.category} onChange={update('category')} />
+              <datalist id="book-categories">
+                {categories.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </label>
+          </Section>
+
+          <Section title="Giá & tồn kho">
+            <label>
+              <span className={labelClass}>Giá bán (₫) *</span>
+              <input className={inputClass} type="number" min="0" step="1000" required value={form.price} onChange={update('price')} />
+            </label>
+            <label>
+              <span className={labelClass}>Tồn kho</span>
+              <input className={inputClass} type="number" min="0" step="1" value={form.stock} onChange={update('stock')} />
+            </label>
+            <label>
+              <span className={labelClass}>Đánh giá (0–5)</span>
+              <input className={inputClass} type="number" min="0" max="5" step="0.1" value={form.rating} onChange={update('rating')} />
+            </label>
+          </Section>
+
+          <label>
             <span className={labelClass}>Mô tả</span>
-            <textarea className={`${inputClass} min-h-24`} maxLength={5000} value={form.description} onChange={update('description')} />
+            <textarea className={`${inputClass} min-h-28`} maxLength={5000} placeholder="Giới thiệu ngắn về nội dung sách" value={form.description} onChange={update('description')} />
           </label>
 
           {error ? (
-            <p role="alert" className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700 md:col-span-2">
+            <p role="alert" className="flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">
+              <MaterialIcon className="text-[18px]">error</MaterialIcon>
               {error}
             </p>
           ) : null}
 
-          <div className="flex justify-end gap-3 border-t border-slate-100 pt-4 md:col-span-2">
-            <button type="button" className="px-4 py-2 text-sm font-semibold text-slate-500 hover:text-slate-900" onClick={onClose}>
+          <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+            <Button variant="secondary" onClick={onClose}>
               Hủy
-            </button>
-            <button type="submit" disabled={saving || uploading} className="flex items-center gap-2 rounded-lg bg-blue-600 px-6 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
-              <MaterialIcon className="text-base">save</MaterialIcon>
+            </Button>
+            <Button type="submit" variant="primary" icon="save" disabled={saving || uploading}>
               {saving ? 'Đang lưu...' : 'Lưu'}
-            </button>
+            </Button>
           </div>
         </div>
       </form>

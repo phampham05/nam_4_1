@@ -4,6 +4,7 @@ import { api } from '../../lib/api.js';
 export const booksApi = {
   list: (query) => api.get('/books', { query }),
   categories: () => api.get('/books/categories'),
+  stats: () => api.get('/books/stats'),
   get: (id) => api.get(`/books/${id}`),
   create: (book) => api.post('/books', book),
   update: (id, book) => api.put(`/books/${id}`, book),

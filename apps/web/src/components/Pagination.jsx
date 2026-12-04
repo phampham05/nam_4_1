@@ -8,25 +8,22 @@ function pageNumbers(current, total) {
   return Array.from({ length: Math.max(end - start, 0) }, (_, i) => start + i);
 }
 
+const navButton = 'flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-sm font-medium transition disabled:pointer-events-none disabled:opacity-40';
+
 /** Phân trang phía server: page bắt đầu từ 0 (giống API) */
-export default function Pagination({ page, size, totalElements, totalPages, onPageChange, onSizeChange }) {
+export default function Pagination({ page, size, totalElements, totalPages, onPageChange, onSizeChange, unit = 'sách' }) {
   const from = totalElements ? page * size + 1 : 0;
   const to = Math.min((page + 1) * size, totalElements);
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/50 px-6 py-4">
-      <div className="flex items-center gap-3 text-xs font-bold tracking-tighter text-slate-500 uppercase">
+    <div className="flex items-center justify-between gap-3 border-t border-slate-100 px-6 py-3">
+      <div className="flex items-center gap-4 text-sm text-slate-500">
         <span>
-          Hiển thị {from}–{to} / {totalElements}
+          Hiển thị <b className="font-semibold text-slate-700">{from}–{to}</b> trong <b className="font-semibold text-slate-700">{totalElements}</b> {unit}
         </span>
-        <label className="flex items-center gap-1 normal-case">
+        <label className="flex items-center gap-2">
           <span>Mỗi trang</span>
-          <select
-            aria-label="Số dòng mỗi trang"
-            className="rounded border border-slate-200 bg-white px-1 py-0.5 font-semibold text-slate-700"
-            value={size}
-            onChange={(e) => onSizeChange(Number(e.target.value))}
-          >
+          <select aria-label="Số dòng mỗi trang" className="rounded-lg border border-slate-200 bg-white py-1 pr-7 pl-2 text-sm text-slate-700" value={size} onChange={(e) => onSizeChange(Number(e.target.value))}>
             {PAGE_SIZES.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -37,7 +34,7 @@ export default function Pagination({ page, size, totalElements, totalPages, onPa
       </div>
 
       <div className="flex items-center gap-1">
-        <button type="button" aria-label="Trang trước" className="rounded p-1 text-slate-500 hover:bg-white disabled:opacity-30" disabled={page <= 0} onClick={() => onPageChange(page - 1)}>
+        <button type="button" aria-label="Trang trước" className={`${navButton} text-slate-600 hover:bg-slate-100`} disabled={page <= 0} onClick={() => onPageChange(page - 1)}>
           <MaterialIcon className="text-[20px]">chevron_left</MaterialIcon>
         </button>
         {pageNumbers(page, totalPages).map((n) => (
@@ -45,13 +42,13 @@ export default function Pagination({ page, size, totalElements, totalPages, onPa
             key={n}
             type="button"
             aria-current={n === page ? 'page' : undefined}
-            className={`flex h-8 w-8 items-center justify-center rounded text-xs font-bold ${n === page ? 'bg-blue-600 text-white' : 'text-slate-500 hover:bg-white'}`}
+            className={`${navButton} ${n === page ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'text-slate-600 hover:bg-slate-100'}`}
             onClick={() => onPageChange(n)}
           >
             {n + 1}
           </button>
         ))}
-        <button type="button" aria-label="Trang sau" className="rounded p-1 text-slate-500 hover:bg-white disabled:opacity-30" disabled={page + 1 >= totalPages} onClick={() => onPageChange(page + 1)}>
+        <button type="button" aria-label="Trang sau" className={`${navButton} text-slate-600 hover:bg-slate-100`} disabled={page + 1 >= totalPages} onClick={() => onPageChange(page + 1)}>
           <MaterialIcon className="text-[20px]">chevron_right</MaterialIcon>
         </button>
       </div>

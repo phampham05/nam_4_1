@@ -13,8 +13,8 @@ export default function RequireAuth({ permission, children }) {
 
   if (status === 'loading') {
     return (
-      <div className="flex min-h-screen items-center justify-center text-slate-500">
-        <MaterialIcon className="mr-2 animate-spin">progress_activity</MaterialIcon>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-sm text-slate-500">
+        <MaterialIcon className="animate-spin text-3xl text-blue-600">progress_activity</MaterialIcon>
         Đang kiểm tra đăng nhập...
       </div>
     );
@@ -26,10 +26,12 @@ export default function RequireAuth({ permission, children }) {
 
   if (permission && !hasPermission(permission)) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 text-center">
-        <MaterialIcon className="text-5xl text-red-500">block</MaterialIcon>
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center">
+        <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-red-500">
+          <MaterialIcon className="text-4xl">block</MaterialIcon>
+        </span>
         <h1 className="text-2xl font-bold text-slate-900">Không có quyền truy cập</h1>
-        <p className="text-slate-500">Tài khoản của bạn không có quyền vào trang quản trị này.</p>
+        <p className="max-w-sm text-sm text-slate-500">Tài khoản của bạn không có quyền vào trang quản trị này. Hãy liên hệ quản trị viên nếu cần cấp quyền.</p>
       </div>
     );
   }
