@@ -1,4 +1,5 @@
 import { authDocs } from '../modules/auth/auth.docs.js';
+import { bookDocs } from '../modules/books/book.docs.js';
 import { healthDocs } from '../modules/health/health.routes.js';
 import { roleDocs } from '../modules/roles/role.docs.js';
 import { userDocs } from '../modules/users/user.docs.js';
@@ -28,5 +29,6 @@ export const openApiSpec = {
     ...authDocs,
     ...userDocs,
     ...roleDocs,
+    ...bookDocs,
   },
 };

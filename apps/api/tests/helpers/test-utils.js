@@ -41,3 +41,11 @@ export function getSetCookieHeader(res) {
   const raw = res.headers['set-cookie'];
   return Array.isArray(raw) ? raw.join('\n') : String(raw ?? '');
 }
+
+/** Mọi sách do test tạo ra đều có tiền tố này trong tên -> dễ dọn dẹp, không đụng sách thật */
+export const TEST_BOOK_PREFIX = '[IT-TEST]';
+
+/** Xóa HẲN (không phải xóa mềm) các sách do test tạo ra */
+export async function cleanupTestBooks() {
+  await pool.query('DELETE FROM book WHERE title LIKE ?', [`${TEST_BOOK_PREFIX}%`]);
+}

@@ -43,6 +43,9 @@ export const ErrorCode = Object.freeze({
   // ----- Mã mới (bản Node.js) -----
   ROUTE_NOT_FOUND: { code: 1404, message: 'Resource not found', status: 404 },
   TOO_MANY_REQUESTS: { code: 1429, message: 'Too many requests, please try again later', status: 429 },
+  INVALID_IMPORT_FILE: { code: 1450, message: 'Import file is invalid or not supported', status: 400 },
+  IMPORT_HAS_ERRORS: { code: 1451, message: 'Import file has invalid rows, please fix them first', status: 400 },
+  INVALID_IMAGE_FILE: { code: 1452, message: 'Image must be a JPG, PNG or WEBP file of at most 2MB', status: 400 },
 });
 
 /** Kiểm tra một chuỗi có phải tên mã lỗi hợp lệ không, vd: 'BOOK_NOT_FOUND' */

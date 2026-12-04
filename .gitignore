@@ -13,3 +13,5 @@ coverage/
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+# Ảnh upload khi chạy local
+apps/api/uploads/

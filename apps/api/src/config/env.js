@@ -38,6 +38,12 @@ const envSchema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
   // Số request tối đa / 15 phút / IP cho các API đăng nhập, đăng ký
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(20),
+
+  // ----- Upload file -----
+  // Thư mục lưu ảnh upload (tính từ thư mục apps/api)
+  UPLOAD_DIR: z.string().default('uploads'),
+  // Địa chỉ public của API, dùng để tạo link ảnh. Bỏ trống -> http://localhost:<PORT>
+  PUBLIC_BASE_URL: z.string().url().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -50,7 +56,15 @@ if (!parsed.success) {
   process.exit(1);
 }
 
-export const env = parsed.data;
+export const env = {
+  ...parsed.data,
+  PUBLIC_BASE_URL: (parsed.data.PUBLIC_BASE_URL ?? `http://localhost:${parsed.data.PORT}`).replace(/\/+$/, ''),
+};
+
+/** Thư mục gốc của API (apps/api) */
+export const API_ROOT = path.resolve(currentDir, '..', '..');
+/** Thư mục chứa file upload, vd: apps/api/uploads */
+export const UPLOAD_ROOT = path.resolve(API_ROOT, env.UPLOAD_DIR);
 export const isProduction = env.NODE_ENV === 'production';
 /** Đang chạy bằng Vitest (dùng để nới giới hạn rate limit khi test) */
 export const isTest = env.NODE_ENV === 'test' || Boolean(process.env.VITEST);
