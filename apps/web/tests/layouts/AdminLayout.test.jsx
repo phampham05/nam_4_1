@@ -3,20 +3,26 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import AdminLayout from '../../src/layouts/AdminLayout.jsx';
 
-// Giả lập người dùng đã đăng nhập
+// Giả lập người dùng đã đăng nhập; `granted` = các quyền đang có (đổi trong từng test)
+let granted = ['BOOK_MANAGE', 'ORDER_MANAGE'];
 vi.mock('../../src/auth/AuthContext.jsx', () => ({
-  useAuth: () => ({ user: { email: 'admin@admin.com', fullName: 'Admin', roles: [{ name: 'ADMIN' }] }, logout: vi.fn() }),
+  useAuth: () => ({
+    user: { email: 'admin@admin.com', fullName: 'Admin', roles: [{ name: 'ADMIN' }] },
+    logout: vi.fn(),
+    hasPermission: (permission) => granted.includes(permission),
+  }),
 }));
 
-const renderLayout = () =>
+const renderLayout = (path = '/admin/books') =>
   render(
-    <MemoryRouter initialEntries={['/admin/books']}>
+    <MemoryRouter initialEntries={[path]}>
       <AdminLayout />
     </MemoryRouter>,
   );
 
 describe('Khung trang quản trị', () => {
   beforeEach(() => {
+    granted = ['BOOK_MANAGE', 'ORDER_MANAGE'];
     window.localStorage.clear();
     window.innerWidth = 1440; // màn hình rộng (jsdom mặc định 1024)
   });
@@ -45,5 +51,25 @@ describe('Khung trang quản trị', () => {
     window.innerWidth = 1200;
     renderLayout();
     expect(screen.getByRole('button', { name: 'Mở rộng menu' })).toBeInTheDocument();
+  });
+
+  it('Menu chỉ hiện mục mà tài khoản có quyền', () => {
+    renderLayout();
+    expect(screen.getByRole('link', { name: 'Đơn hàng' })).toBeInTheDocument();
+    window.localStorage.clear();
+  });
+
+  it('Không có quyền ORDER_MANAGE -> ẩn nhóm "Bán hàng"', () => {
+    granted = ['BOOK_MANAGE'];
+    renderLayout();
+    expect(screen.queryByRole('link', { name: 'Đơn hàng' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Bán hàng', { selector: 'p' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sách' })).toBeInTheDocument();
+  });
+
+  it('Đang ở trang Đơn hàng -> ô tìm nhanh trên cùng tìm đơn hàng', () => {
+    renderLayout('/admin/orders');
+    expect(screen.getByRole('textbox', { name: 'Tìm đơn nhanh' })).toBeInTheDocument();
+    expect(screen.getByText('Đơn hàng', { selector: 'nav[aria-label="Breadcrumb"] span' })).toBeInTheDocument();
   });
 });

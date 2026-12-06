@@ -8,9 +8,12 @@ const TONES = {
 };
 
 /** Thẻ số liệu nhanh ở đầu trang */
-export default function StatCard({ icon, label, value, hint, tone = 'blue', loading = false }) {
+export default function StatCard({ icon, label, value, hint, tone = 'blue', loading = false, onClick, title }) {
+  // Có onClick -> cả thẻ là 1 nút bấm (vd: bấm để lọc nhanh)
+  const Wrapper = onClick ? 'button' : 'div';
+  const interactive = onClick ? 'w-full cursor-pointer text-left transition hover:border-blue-300 hover:shadow-sm focus-visible:ring-4 focus-visible:ring-blue-500/20 focus-visible:outline-none' : '';
   return (
-    <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+    <Wrapper {...(onClick ? { type: 'button', onClick, title } : {})} className={`block rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs ${interactive}`}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-medium whitespace-nowrap text-slate-500">{label}</p>
@@ -25,6 +28,6 @@ export default function StatCard({ icon, label, value, hint, tone = 'blue', load
         </span>
       </div>
       {hint ? <p className="mt-2 text-xs whitespace-nowrap text-slate-500">{hint}</p> : null}
-    </div>
+    </Wrapper>
   );
 }

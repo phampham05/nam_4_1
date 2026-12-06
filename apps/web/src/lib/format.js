@@ -11,10 +11,13 @@ export function formatCompactCurrency(value) {
   return formatCurrency(n);
 }
 
+/** "22/04/2026 10:07" theo giờ máy người dùng (API trả về giờ UTC dạng ISO) */
 export function formatDateTime(value) {
   if (!value) return '';
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString('vi-VN');
+  if (Number.isNaN(date.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 /** Tình trạng kho: hết hàng (0) / sắp hết (1-9) / còn hàng (>= 10) */

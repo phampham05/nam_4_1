@@ -8,6 +8,7 @@ import { useAuth } from './AuthContext.jsx';
  * (mọi API quản trị đều kiểm tra token + quyền).
  */
 export default function RequireAuth({ permission, children }) {
+  // permission: 1 quyền (chuỗi) hoặc danh sách quyền -> chỉ cần có 1 trong số đó
   const { status, hasPermission } = useAuth();
   const location = useLocation();
 
@@ -24,7 +25,8 @@ export default function RequireAuth({ permission, children }) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  if (permission && !hasPermission(permission)) {
+  const required = permission ? [].concat(permission) : [];
+  if (required.length > 0 && !required.some((p) => hasPermission(p))) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 px-6 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50 text-red-500">

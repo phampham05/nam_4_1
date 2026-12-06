@@ -4,20 +4,35 @@ import { useAuth } from '../auth/AuthContext.jsx';
 import MaterialIcon from '../components/MaterialIcon.jsx';
 import { initials } from '../lib/format.js';
 
+/** Menu bên trái: mỗi mục cần 1 quyền, không có quyền thì ẩn mục đó */
 const NAV_GROUPS = [
   {
     label: 'Quản lý kho',
     items: [
-      { to: '/admin/books', end: true, icon: 'menu_book', label: 'Sách' },
-      { to: '/admin/books/trash', end: false, icon: 'delete', label: 'Thùng rác' },
+      { to: '/admin/books', end: true, icon: 'menu_book', label: 'Sách', permission: 'BOOK_MANAGE' },
+      { to: '/admin/books/trash', end: false, icon: 'delete', label: 'Thùng rác', permission: 'BOOK_MANAGE' },
     ],
   },
+  {
+    label: 'Bán hàng',
+    items: [{ to: '/admin/orders', end: false, icon: 'receipt_long', label: 'Đơn hàng', permission: 'ORDER_MANAGE' }],
+  },
 ];
+
+/** Có ít nhất 1 quyền trong danh sách này mới vào được khu quản trị */
+export const ADMIN_PERMISSIONS = ['BOOK_MANAGE', 'ORDER_MANAGE'];
 
 const BREADCRUMBS = {
   '/admin/books': ['Quản lý kho', 'Sách'],
   '/admin/books/trash': ['Quản lý kho', 'Thùng rác'],
+  '/admin/orders': ['Bán hàng', 'Đơn hàng'],
 };
+
+/** Ô tìm nhanh trên thanh trên cùng: đang ở trang Đơn hàng thì tìm đơn, còn lại tìm sách */
+const quickSearchTarget = (pathname) =>
+  pathname.startsWith('/admin/orders')
+    ? { path: '/admin/orders', placeholder: 'Tìm đơn nhanh...' }
+    : { path: '/admin/books', placeholder: 'Tìm sách nhanh...' };
 
 const SIDEBAR_STORAGE_KEY = 'np.admin.sidebarCollapsed';
 
@@ -50,7 +65,7 @@ function Logo({ collapsed }) {
   );
 }
 
-function Sidebar({ user, onLogout, collapsed }) {
+function Sidebar({ user, onLogout, collapsed, canSee }) {
   const roleNames = (user?.roles ?? []).map((r) => r.name).join(', ');
   return (
     <div className="flex h-full flex-col">
@@ -59,7 +74,9 @@ function Sidebar({ user, onLogout, collapsed }) {
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-        {NAV_GROUPS.map((group) => (
+        {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canSee(item.permission)) }))
+          .filter((group) => group.items.length > 0)
+          .map((group) => (
           <div key={group.label}>
             {collapsed ? (
               <div className="mx-3 mb-2 border-t border-slate-200" />
@@ -117,10 +134,11 @@ function Sidebar({ user, onLogout, collapsed }) {
 
 /** Khung trang quản trị (chỉ dành cho màn hình máy tính): sidebar trái thu gọn/mở rộng được + thanh trên cùng */
 export default function AdminLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [quickSearch, setQuickSearch] = useState('');
+  const searchTarget = quickSearchTarget(location.pathname);
   const [collapsed, setCollapsed] = useState(readCollapsed);
 
   // Ghi nhớ trạng thái thu gọn menu cho lần mở sau
@@ -137,11 +155,11 @@ export default function AdminLayout() {
     navigate('/login', { replace: true });
   };
 
-  // Tìm nhanh ở thanh trên cùng -> mở trang Sách với từ khóa
+  // Tìm nhanh ở thanh trên cùng -> mở trang Sách / Đơn hàng với từ khóa
   const handleQuickSearch = (event) => {
     event.preventDefault();
     const q = quickSearch.trim();
-    navigate(q ? `/admin/books?q=${encodeURIComponent(q)}` : '/admin/books');
+    navigate(q ? `${searchTarget.path}?q=${encodeURIComponent(q)}` : searchTarget.path);
     setQuickSearch('');
   };
 
@@ -150,7 +168,7 @@ export default function AdminLayout() {
   return (
     <div className="min-h-screen min-w-[1024px] bg-slate-50 text-slate-900">
       <aside className={`fixed inset-y-0 left-0 z-40 overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ${collapsed ? 'w-[72px]' : 'w-64'}`}>
-        <Sidebar user={user} onLogout={handleLogout} collapsed={collapsed} />
+        <Sidebar user={user} onLogout={handleLogout} collapsed={collapsed} canSee={hasPermission} />
       </aside>
 
 
@@ -180,8 +198,8 @@ export default function AdminLayout() {
             <label className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm transition focus-within:border-blue-500 focus-within:bg-white focus-within:ring-4 focus-within:ring-blue-500/10">
               <MaterialIcon className="text-[18px] text-slate-400">search</MaterialIcon>
               <input
-                aria-label="Tìm sách nhanh"
-                placeholder="Tìm sách nhanh..."
+                aria-label={searchTarget.placeholder.replace('...', '')}
+                placeholder={searchTarget.placeholder}
                 className="w-full bg-transparent outline-none placeholder:text-slate-400"
                 value={quickSearch}
                 onChange={(e) => setQuickSearch(e.target.value)}
