@@ -44,6 +44,16 @@ const envSchema = z.object({
   UPLOAD_DIR: z.string().default('uploads'),
   // Địa chỉ public của API, dùng để tạo link ảnh. Bỏ trống -> http://localhost:<PORT>
   PUBLIC_BASE_URL: z.string().url().optional(),
+
+  // ----- Thanh toán chuyển khoản VietQR (miễn phí) -----
+  // Mã ngân hàng theo danh sách của VietQR (vd: 970436 = Vietcombank, 970418 = BIDV, 970422 = MB)
+  VIETQR_BANK_ID: z.string().trim().regex(/^\d{6}$/, 'VIETQR_BANK_ID phải là mã BIN 6 số').default('970436'),
+  VIETQR_BANK_NAME: z.string().trim().min(1).default('Vietcombank'),
+  // Không khai báo -> dùng tài khoản GIẢ để demo. Điền tài khoản thật trong .env ở máy bạn (không đưa lên git)
+  VIETQR_ACCOUNT_NUMBER: z.string().trim().regex(/^\d{6,20}$/, 'VIETQR_ACCOUNT_NUMBER chỉ gồm 6-20 chữ số').default('0000000000'),
+  VIETQR_ACCOUNT_NAME: z.string().trim().min(1).default('NP BOOKSTORE DEMO'),
+  // Mã QR hết hạn sau bao nhiêu phút (giống bản Java: 15 phút). Hết hạn -> mở lại đơn sẽ tạo mã mới.
+  PAYMENT_SESSION_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 });
 
 const parsed = envSchema.safeParse(process.env);

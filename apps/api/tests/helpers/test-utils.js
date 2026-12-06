@@ -8,8 +8,39 @@ export function uniqueEmail(prefix) {
   return `it_${prefix}_${Date.now()}_${random}${TEST_EMAIL_DOMAIN}`.toLowerCase();
 }
 
+/**
+ * Xóa đơn hàng + giỏ hàng do test tạo ra (của tài khoản test HOẶC có chứa sách test).
+ * Phải chạy TRƯỚC khi xóa user / sách vì có khóa ngoại. 30 đơn có sẵn trong DB không bị đụng tới.
+ */
+export async function cleanupTestOrders() {
+  const emailPattern = `%${TEST_EMAIL_DOMAIN}`;
+  const titlePattern = `${TEST_BOOK_PREFIX}%`;
+  const [rows] = await pool.query(
+    `SELECT DISTINCT o.id FROM orders o
+     LEFT JOIN \`user\` u ON u.id = o.user_id
+     LEFT JOIN order_items oi ON oi.order_id = o.id
+     LEFT JOIN book b ON b.id = oi.book_id
+     WHERE u.email LIKE ? OR b.title LIKE ?`,
+    [emailPattern, titlePattern],
+  );
+  const ids = rows.map((r) => r.id);
+  if (ids.length > 0) {
+    await pool.query('DELETE FROM payment_session WHERE order_id IN (?)', [ids]);
+    await pool.query('DELETE FROM order_items WHERE order_id IN (?)', [ids]);
+    await pool.query('DELETE FROM orders WHERE id IN (?)', [ids]);
+  }
+  await pool.query(
+    `DELETE c FROM cart_item c
+     LEFT JOIN \`user\` u ON u.id = c.user_id
+     LEFT JOIN book b ON b.id = c.book_id
+     WHERE u.email LIKE ? OR b.title LIKE ?`,
+    [emailPattern, titlePattern],
+  );
+}
+
 /** Xóa toàn bộ dữ liệu do test tạo ra */
 export async function cleanupTestUsers() {
+  await cleanupTestOrders();
   const pattern = `%${TEST_EMAIL_DOMAIN}`;
   await pool.query(
     'DELETE rt FROM refresh_token rt JOIN `user` u ON u.id = rt.user_id WHERE u.email LIKE ?',
@@ -47,5 +78,6 @@ export const TEST_BOOK_PREFIX = '[IT-TEST]';
 
 /** Xóa HẲN (không phải xóa mềm) các sách do test tạo ra */
 export async function cleanupTestBooks() {
+  await cleanupTestOrders();
   await pool.query('DELETE FROM book WHERE title LIKE ?', [`${TEST_BOOK_PREFIX}%`]);
 }

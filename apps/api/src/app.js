@@ -8,7 +8,9 @@ import { openApiSpec } from './docs/openapi.js';
 import { errorHandler, notFoundHandler } from './middlewares/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { bookRouter } from './modules/books/book.routes.js';
+import { cartRouter } from './modules/cart/cart.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { orderRouter } from './modules/orders/order.routes.js';
 import { permissionRouter, roleRouter } from './modules/roles/role.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
 
@@ -45,6 +47,8 @@ export function createApp() {
   app.use('/roles', roleRouter);
   app.use('/permissions', permissionRouter);
   app.use('/books', bookRouter);
+  app.use('/cart', cartRouter);
+  app.use('/orders', orderRouter);
 
   // Ảnh upload (apps/api/uploads). Cho phép trang web ở cổng khác (vd: 5173) hiển thị ảnh.
   app.use(
