@@ -9,9 +9,12 @@ import { errorHandler, notFoundHandler } from './middlewares/error-handler.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { bookRouter } from './modules/books/book.routes.js';
 import { cartRouter } from './modules/cart/cart.routes.js';
+import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { orderRouter } from './modules/orders/order.routes.js';
+import { bookReviewRouter, reviewAdminRouter } from './modules/reviews/review.routes.js';
 import { permissionRouter, roleRouter } from './modules/roles/role.routes.js';
+import { settingsRouter } from './modules/settings/settings.routes.js';
 import { userRouter } from './modules/users/user.routes.js';
 
 /**
@@ -46,9 +49,13 @@ export function createApp() {
   app.use('/users', userRouter);
   app.use('/roles', roleRouter);
   app.use('/permissions', permissionRouter);
+  app.use('/books/:bookId/reviews', bookReviewRouter); // đặt trước /books
   app.use('/books', bookRouter);
   app.use('/cart', cartRouter);
   app.use('/orders', orderRouter);
+  app.use('/reviews/admin', reviewAdminRouter);
+  app.use('/settings', settingsRouter);
+  app.use('/dashboard', dashboardRouter);
 
   // Ảnh upload (apps/api/uploads). Cho phép trang web ở cổng khác (vd: 5173) hiển thị ảnh.
   app.use(
