@@ -110,33 +110,3 @@ function EditUser({ user, onClose, onSaved }) {
     </div>
   );
 }
-
-const TEXTS = [['storeName', 'Tên cửa hàng', 100], ['officeAddress', 'Địa chỉ', 255], ['supportPhone', 'Hotline', 20]];
-const FLAGS = [['stockAlert', 'Cảnh báo sắp hết hàng trên trang Tổng quan'], ['newReview', 'Hiện số đánh giá mới trên trang Tổng quan']];
-
-export function SettingsPage() {
-  const [form, setForm] = useState(null);
-  const [message, setMessage] = useState('');
-  useEffect(() => {
-    api.get('/settings').then(setForm).catch((e) => setMessage(errorMessage(e)));
-  }, []);
-  const save = (e) => {
-    e.preventDefault();
-    api.put('/settings', form).then((saved) => (setForm(saved), setMessage('Đã lưu cài đặt.'))).catch((err) => setMessage(errorMessage(err)));
-  };
-  return (
-    <>
-      <PageHeader title="Cài đặt" description="Thông tin cửa hàng và cảnh báo" />
-      {message && <p role="status" className="mb-3 text-sm">{message}</p>}
-      {form && (
-        <Card className="max-w-xl p-5">
-          <form onSubmit={save} className="space-y-4">
-            {TEXTS.map(([name, label, max]) => <label key={name} className="block"><span className={labelClass}>{label}</span><input className={inputClass} maxLength={max} required={name === 'storeName'} value={form[name] ?? ''} onChange={(e) => setForm({ ...form, [name]: e.target.value })} /></label>)}
-            {FLAGS.map(([name, label]) => <label key={name} className="flex gap-2 text-sm"><input type="checkbox" checked={Boolean(form[name])} onChange={(e) => setForm({ ...form, [name]: e.target.checked })} />{label}</label>)}
-            <Button variant="primary" type="submit">Lưu cài đặt</Button>
-          </form>
-        </Card>
-      )}
-    </>
-  );
-}

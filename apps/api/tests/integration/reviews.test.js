@@ -92,15 +92,25 @@ describe('Reviews (integration)', () => {
     expect((await postReview(buyerToken, { rating: 5, content: 'Lần 2' }).expect(400)).body.code).toBe(1033);
   });
 
-  it('Người thứ 2 đánh giá -> điểm trung bình; không sửa / xóa được', async () => {
+  it('Người thứ 2 đánh giá -> điểm trung bình; sửa đánh giá -> tính lại', async () => {
     await buyAndReceive(buyer2Token, book.id);
     await postReview(buyer2Token, { rating: 2, content: 'Bình thường' }).expect(200);
     expect(await ratingOf(book.id)).toBe(3);
 
     const mine = (await request(app).get(`/books/${book.id}/reviews/me`).set(auth(buyer2Token)).expect(200)).body.result;
     expect(mine.reason).toBe('ALREADY_REVIEWED');
-    await request(app).put(`/books/${book.id}/reviews/${mine.review.id}`).set(auth(buyer2Token)).send({ rating: 5, content: 'x' }).expect(404);
-    await request(app).delete(`/books/${book.id}/reviews/${mine.review.id}`).set(auth(buyer2Token)).expect(404);
+    await request(app).put(`/books/${book.id}/reviews/${mine.review.id}`).set(auth(buyer2Token)).send({ rating: 5, content: 'Đọc lại thấy hay' }).expect(200);
+    expect(await ratingOf(book.id)).toBe(4.5);
+  });
+
+  it('IDOR: không sửa / xóa được đánh giá của người khác (1034)', async () => {
+    const { reviews } = await reviewsOf(book.id);
+    const othersReview = reviews.find((r) => r.content === 'Sách hay');
+    const edit = await request(app).put(`/books/${book.id}/reviews/${othersReview.id}`).set(auth(buyer2Token)).send({ rating: 1, content: 'Sửa trộm' });
+    expect(edit.status).toBe(403);
+    expect(edit.body.code).toBe(1034);
+    await request(app).delete(`/books/${book.id}/reviews/${othersReview.id}`).set(auth(strangerToken)).expect(403);
+    expect((await reviewsOf(book.id)).reviews.find((r) => r.id === othersReview.id).content).toBe('Sách hay');
   });
 
   it('Admin: USER không vào được; ẩn đánh giá -> mất khỏi trang sách + tính lại sao; trả lời 1 lần', async () => {
@@ -113,19 +123,25 @@ describe('Reviews (integration)', () => {
     const hidden = (await request(app).patch(`/reviews/admin/${low.id}/status`).set(auth(staffToken)).send({ status: 'REJECTED' }).expect(200)).body.result;
     expect(hidden.status).toBe('REJECTED');
     expect((await reviewsOf(book.id)).reviews.map((r) => r.id)).not.toContain(low.id);
-    expect(await ratingOf(book.id)).toBe(2);
+    expect(await ratingOf(book.id)).toBe(5);
 
     await request(app).patch(`/reviews/admin/${low.id}/status`).set(auth(staffToken)).send({ status: 'APPROVED' }).expect(200);
-    expect(await ratingOf(book.id)).toBe(3);
+    expect(await ratingOf(book.id)).toBe(4.5);
 
     const replied = (await request(app).put(`/reviews/admin/${low.id}/reply`).set(auth(staffToken)).send({ reply: 'Cảm ơn bạn!' }).expect(200)).body.result;
     expect(replied.adminReply).toBe('Cảm ơn bạn!');
     expect((await reviewsOf(book.id)).reviews.find((r) => r.id === low.id).adminReply).toBe('Cảm ơn bạn!');
-    const again = await request(app).put(`/reviews/admin/${low.id}/reply`).set(auth(staffToken)).send({ reply: 'Lần 2' }).expect(400);
-    expect(again.body.code).toBe(1454);
+    const removed = (await request(app).put(`/reviews/admin/${low.id}/reply`).set(auth(staffToken)).send({ reply: '' }).expect(200)).body.result;
+    expect(removed.adminReply).toBeNull();
 
     const summary = (await request(app).get('/reviews/admin/summary').set(auth(staffToken)).expect(200)).body.result;
     expect(summary.totalReviews).toBeGreaterThanOrEqual(2);
   });
 
+  it('Xóa đánh giá của mình -> được viết lại', async () => {
+    const mine = (await request(app).get(`/books/${book.id}/reviews/me`).set(auth(buyerToken)).expect(200)).body.result.review;
+    await request(app).delete(`/books/${book.id}/reviews/${mine.id}`).set(auth(buyerToken)).expect(200);
+    expect(await ratingOf(book.id)).toBe(5);
+    expect((await request(app).get(`/books/${book.id}/reviews/me`).set(auth(buyerToken)).expect(200)).body.result.canReview).toBe(true);
+  });
 });

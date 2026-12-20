@@ -12,10 +12,7 @@ const NAV_GROUPS = [
   },
   {
     label: 'Khách hàng',
-    items: [
-      { to: '/admin/reviews', end: false, icon: 'star', label: 'Đánh giá', permission: 'REVIEW_MANAGE' },
-      { to: '/admin/contacts', end: false, icon: 'mail', label: 'Liên hệ', permission: 'CONTACT_MANAGE' },
-    ],
+    items: [{ to: '/admin/reviews', end: false, icon: 'star', label: 'Đánh giá', permission: 'REVIEW_MANAGE' }],
   },
   {
     label: 'Quản lý kho',
@@ -38,14 +35,13 @@ const NAV_GROUPS = [
 ];
 
 /** Có ít nhất 1 quyền trong danh sách này mới vào được khu quản trị */
-export const ADMIN_PERMISSIONS = ['BOOK_MANAGE', 'ORDER_MANAGE', 'DASHBOARD_VIEW', 'REVIEW_MANAGE', 'CONTACT_MANAGE', 'USER_MANAGE', 'SETTINGS_MANAGE'];
+export const ADMIN_PERMISSIONS = ['DASHBOARD_VIEW', 'BOOK_MANAGE', 'ORDER_MANAGE', 'REVIEW_MANAGE', 'USER_MANAGE', 'SETTINGS_MANAGE'];
 
 const BREADCRUMBS = {
   '/admin/users': ['Hệ thống', 'Người dùng'],
   '/admin/settings': ['Hệ thống', 'Cài đặt'],
   '/admin/dashboard': ['Thống kê', 'Tổng quan'],
   '/admin/reviews': ['Khách hàng', 'Đánh giá'],
-  '/admin/contacts': ['Khách hàng', 'Liên hệ'],
   '/admin/books': ['Quản lý kho', 'Sách'],
   '/admin/books/trash': ['Quản lý kho', 'Thùng rác'],
   '/admin/orders': ['Bán hàng', 'Đơn hàng'],

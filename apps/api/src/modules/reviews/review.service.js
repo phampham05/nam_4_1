@@ -65,6 +65,14 @@ async function ensureBookExists(db, bookId) {
   return book;
 }
 
+/** Đánh giá phải thuộc đúng sách trên URL và (nếu truyền userId) đúng chủ sở hữu */
+async function loadOwnReview(db, bookId, reviewId, userId) {
+  const review = await reviewRepo.findReviewById(db, reviewId, { forUpdate: true });
+  if (!review || review.book_id !== bookId) throw new AppError('REVIEW_NOT_FOUND');
+  if (review.user_id !== userId) throw new AppError('REVIEW_PERMISSION_DENIED');
+  return review;
+}
+
 // ===================== Công khai =====================
 
 export async function getBookReviews(bookId) {
@@ -106,6 +114,23 @@ export async function createReview(userId, bookId, { rating, content }) {
   return toPublicReview(await reviewRepo.findReviewById(pool, reviewId), userId);
 }
 
+export async function updateMyReview(userId, bookId, reviewId, { rating, content }) {
+  await withTransaction(async (conn) => {
+    await loadOwnReview(conn, bookId, reviewId, userId);
+    await reviewRepo.updateReviewContent(conn, reviewId, { rating, content });
+    await reviewRepo.recalculateBookRating(conn, bookId);
+  });
+  return toPublicReview(await reviewRepo.findReviewById(pool, reviewId), userId);
+}
+
+export async function deleteMyReview(userId, bookId, reviewId) {
+  await withTransaction(async (conn) => {
+    await loadOwnReview(conn, bookId, reviewId, userId);
+    await reviewRepo.deleteReview(conn, reviewId);
+    await reviewRepo.recalculateBookRating(conn, bookId);
+  });
+}
+
 // ===================== Quản trị (REVIEW_MANAGE) =====================
 
 export async function listReviews(query) {
@@ -138,10 +163,9 @@ export async function updateStatus(reviewId, status) {
   return getReview(reviewId);
 }
 
-/** Cửa hàng chỉ được trả lời 1 lần: điều kiện admin_reply IS NULL nằm ngay trong UPDATE -> an toàn khi gửi cùng lúc */
 export async function reply(reviewId, replyText) {
   const review = await reviewRepo.findReviewById(pool, reviewId);
   if (!review) throw new AppError('REVIEW_NOT_FOUND');
-  if (!(await reviewRepo.insertAdminReply(pool, reviewId, replyText))) throw new AppError('REVIEW_ALREADY_REPLIED');
+  await reviewRepo.updateAdminReply(pool, reviewId, replyText);
   return getReview(reviewId);
 }

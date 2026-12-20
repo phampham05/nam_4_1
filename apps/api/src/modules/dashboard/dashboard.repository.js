@@ -64,9 +64,7 @@ export async function todoCounts(db) {
        COALESCE(SUM(status = 'APPROVED' AND admin_reply IS NULL), 0) AS unanswered
      FROM review`,
   );
-  const [[contacts]] = await db.query("SELECT COUNT(*) AS total FROM contact_message WHERE status = 'NEW'");
   return {
-    newContacts: Number(contacts.total),
     pendingOrders: Number(orders.pending),
     awaitingTransfer: Number(orders.transfer),
     ordersToShip: Number(orders.to_ship),

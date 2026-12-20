@@ -18,7 +18,7 @@ const reviewIdOf = (req) => reviewIdSchema.parse(req.params.reviewId);
 
 /**
  * Đánh giá của 1 cuốn sách: /books/:bookId/reviews (giống ReviewController.java).
- * Xem: ai cũng xem được. Viết: phải đăng nhập + đã mua, 1 lần / sách, không sửa / xóa.
+ * Xem: ai cũng xem được. Viết / sửa / xóa: phải đăng nhập, chỉ thao tác trên đánh giá CỦA MÌNH.
  */
 export const bookReviewRouter = Router({ mergeParams: true });
 
@@ -32,6 +32,15 @@ bookReviewRouter.get('/me', authenticate, async (req, res) => {
 
 bookReviewRouter.post('/', authenticate, validateBody(reviewBodySchema), async (req, res) => {
   res.json(ok(await reviewService.createReview(currentAuth(req).userId, bookIdOf(req), req.body)));
+});
+
+bookReviewRouter.put('/:reviewId', authenticate, validateBody(reviewBodySchema), async (req, res) => {
+  res.json(ok(await reviewService.updateMyReview(currentAuth(req).userId, bookIdOf(req), reviewIdOf(req), req.body)));
+});
+
+bookReviewRouter.delete('/:reviewId', authenticate, async (req, res) => {
+  await reviewService.deleteMyReview(currentAuth(req).userId, bookIdOf(req), reviewIdOf(req));
+  res.json(ok(null, 'Review deleted'));
 });
 
 /** Quản trị đánh giá: /reviews/admin (ADMIN, STAFF có quyền REVIEW_MANAGE) */

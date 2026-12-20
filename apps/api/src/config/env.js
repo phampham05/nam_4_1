@@ -54,6 +54,10 @@ const envSchema = z.object({
   VIETQR_ACCOUNT_NAME: z.string().trim().min(1).default('NP BOOKSTORE DEMO'),
   // Mã QR hết hạn sau bao nhiêu phút (giống bản Java: 15 phút). Hết hạn -> mở lại đơn sẽ tạo mã mới.
   PAYMENT_SESSION_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
+
+  // ----- Trợ lý AI chạy trên máy bằng Ollama (miễn phí, dữ liệu không gửi ra ngoài) -----
+  OLLAMA_URL: z.string().url().default('http://localhost:11434'),
+  OLLAMA_MODEL: z.string().trim().min(1).default('qwen3:4b'),
 });
 
 const parsed = envSchema.safeParse(process.env);

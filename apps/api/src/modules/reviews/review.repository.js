@@ -76,28 +76,41 @@ export async function insertReview(db, { userId, bookId, rating, content }) {
   return id;
 }
 
+export async function updateReviewContent(db, reviewId, { rating, content }) {
+  await db.query('UPDATE review SET rating = ?, content = ?, updated_at = UTC_TIMESTAMP(6) WHERE id = UUID_TO_BIN(?)', [
+    rating,
+    content,
+    reviewId,
+  ]);
+}
+
 export async function updateReviewStatus(db, reviewId, status) {
   await db.query('UPDATE review SET status = ?, updated_at = UTC_TIMESTAMP(6) WHERE id = UUID_TO_BIN(?)', [status, reviewId]);
 }
 
-export async function insertAdminReply(db, reviewId, reply) {
-  const [result] = await db.query(
-    `UPDATE review SET admin_reply = ?, replied_at = UTC_TIMESTAMP(6), updated_at = UTC_TIMESTAMP(6)
-     WHERE id = UUID_TO_BIN(?) AND admin_reply IS NULL`,
-    [reply, reviewId],
+/** reply = null -> xóa phản hồi của cửa hàng */
+export async function updateAdminReply(db, reviewId, reply) {
+  await db.query(
+    `UPDATE review SET admin_reply = ?, replied_at = IF(? IS NULL, NULL, UTC_TIMESTAMP(6)), updated_at = UTC_TIMESTAMP(6)
+     WHERE id = UUID_TO_BIN(?)`,
+    [reply, reply, reviewId],
   );
-  return result.affectedRows === 1;
+}
+
+export async function deleteReview(db, reviewId) {
+  // review_reply có ON DELETE CASCADE -> tự xóa theo
+  await db.query('DELETE FROM review WHERE id = UUID_TO_BIN(?)', [reviewId]);
 }
 
 /**
  * Điểm sao của sách = trung bình các đánh giá đang hiện (làm tròn 1 chữ số).
- * Sách chưa có đánh giá nào đang hiện -> 0 (chưa có đánh giá).
+ * Sách chưa có đánh giá nào đang hiện -> GIỮ NGUYÊN điểm cũ (dữ liệu nhập sẵn từ bản Java).
  */
 export async function recalculateBookRating(db, bookId) {
   await db.query(
     `UPDATE book SET rating = COALESCE(
        (SELECT ROUND(AVG(r.rating), 1) FROM review r WHERE r.book_id = UUID_TO_BIN(?) AND r.status = 'APPROVED'),
-       0)
+       rating)
      WHERE id = UUID_TO_BIN(?)`,
     [bookId, bookId],
   );

@@ -10,7 +10,6 @@ import { aiRouter } from './modules/ai/ai.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { bookRouter } from './modules/books/book.routes.js';
 import { cartRouter } from './modules/cart/cart.routes.js';
-import { contactRouter } from './modules/contacts/contact.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { orderRouter } from './modules/orders/order.routes.js';
@@ -56,7 +55,6 @@ export function createApp() {
   app.use('/cart', cartRouter);
   app.use('/orders', orderRouter);
   app.use('/reviews/admin', reviewAdminRouter);
-  app.use('/contacts', contactRouter);
   app.use('/ai', aiRouter);
   app.use('/settings', settingsRouter);
   app.use('/dashboard', dashboardRouter);

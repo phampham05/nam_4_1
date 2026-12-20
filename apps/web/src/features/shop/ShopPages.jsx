@@ -82,35 +82,34 @@ export function BookPage() {
   );
 }
 
-const FIELDS = [['fullName', 'Họ tên', 'text', 100], ['email', 'Email', 'email', 150], ['phone', 'Số điện thoại', 'tel', 12]];
-const EMPTY = { fullName: '', email: '', phone: '', content: '', website: '' };
+/** Thông tin liên hệ: chỉ hiển thị (không gửi tin, không lưu DB). Tên, địa chỉ, hotline lấy từ Cài đặt. */
+const FALLBACK = { storeName: 'PP Bookstore', officeAddress: '123 đường Sách, Hà Nội', supportPhone: '0900 000 000' };
 
 export function ContactPage() {
-  const [form, setForm] = useState(EMPTY);
-  const [message, setMessage] = useState('');
-  const bind = (name) => ({ name, value: form[name], onChange: (e) => setForm({ ...form, [name]: e.target.value }) });
-  const submit = async (e) => {
-    e.preventDefault();
-    try {
-      await api.post('/contacts', form);
-      setForm(EMPTY);
-      setMessage('Đã gửi tin nhắn.');
-    } catch (err) {
-      setMessage(err.status === 429 ? 'Bạn gửi quá nhiều lần, hãy thử lại sau 15 phút.' : errorMessage(err));
-    }
-  };
+  const [info, setInfo] = useState(FALLBACK);
+  useEffect(() => {
+    api
+      .get('/settings/public')
+      .then((s) => setInfo({ storeName: s.storeName || FALLBACK.storeName, officeAddress: s.officeAddress || FALLBACK.officeAddress, supportPhone: s.supportPhone || FALLBACK.supportPhone }))
+      .catch(() => setInfo(FALLBACK));
+  }, []);
+  const rows = [
+    ['Địa chỉ', info.officeAddress],
+    ['Hotline', info.supportPhone],
+    ['Email', 'hotro@example.com'], // thông tin minh họa
+    ['Giờ mở cửa', '8:00 - 21:00, tất cả các ngày'],
+  ];
   return (
     <Shell>
-      <h1 className="mb-2 text-2xl font-bold">Liên hệ N&amp;P Bookstore</h1>
-      {/* Thông tin giả, chỉ để minh họa */}
-      <p className="mb-4 text-sm text-slate-600">Địa chỉ: 123 đường Sách, Hà Nội<br />Hotline: 0900 000 000<br />Email: hotro@example.com<br />Giờ mở cửa: 8:00–21:00</p>
-      <form onSubmit={submit} className="space-y-3">
-        {FIELDS.map(([name, label, type, max]) => <label key={name} className="block"><span className={labelClass}>{label}</span><input className={inputClass} type={type} maxLength={max} required {...bind(name)} /></label>)}
-        <label className="block"><span className={labelClass}>Nội dung</span><textarea className={`${inputClass} min-h-28`} maxLength={2000} required {...bind('content')} /></label>
-        <input className="hidden" tabIndex={-1} autoComplete="off" aria-hidden="true" {...bind('website')} />
-        <Button variant="primary" type="submit">Gửi tin nhắn</Button>
-        {message && <p role="status" className="text-sm">{message}</p>}
-      </form>
+      <h1 className="mb-4 text-2xl font-bold">Liên hệ {info.storeName}</h1>
+      <dl className="space-y-2 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex gap-3">
+            <dt className="w-28 text-slate-500">{label}</dt>
+            <dd className="font-medium text-slate-900">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </Shell>
   );
 }

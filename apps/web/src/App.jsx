@@ -5,9 +5,10 @@ import BooksPage from './features/books/BooksPage.jsx';
 import TrashPage from './features/books/TrashPage.jsx';
 import OrdersPage from './features/orders/OrdersPage.jsx';
 import DashboardPage from './features/dashboard/DashboardPage.jsx';
-import { ContactsPage, ReviewsPage } from './features/dashboard/InboxPages.jsx';
+import ReviewsPage from './features/reviews/ReviewsPage.jsx';
+import SettingsPage from './features/settings/SettingsPage.jsx';
 import { BookPage, ContactPage, ShopPage } from './features/shop/ShopPages.jsx';
-import { SettingsPage, UsersPage } from './features/system/SystemPages.jsx';
+import { UsersPage } from './features/system/SystemPages.jsx';
 import AdminLayout, { ADMIN_PERMISSIONS } from './layouts/AdminLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 
@@ -15,7 +16,7 @@ import LoginPage from './pages/LoginPage.jsx';
 function AdminHome() {
   const { hasPermission } = useAuth();
   const first = [['DASHBOARD_VIEW', 'dashboard'], ['BOOK_MANAGE', 'books'], ['ORDER_MANAGE', 'orders'], ['REVIEW_MANAGE', 'reviews'], ['USER_MANAGE', 'users'], ['SETTINGS_MANAGE', 'settings']].find(([p]) => hasPermission(p));
-  return <Navigate to={first?.[1] ?? 'contacts'} replace />;
+  return <Navigate to={first?.[1] ?? 'dashboard'} replace />;
 }
 
 /** Mỗi trang con kiểm tra đúng quyền của nó (giống backend) */
@@ -40,7 +41,6 @@ export default function App() {
         <Route path="reviews" element={guard('REVIEW_MANAGE', <ReviewsPage />)} />
         <Route path="users" element={guard('USER_MANAGE', <UsersPage />)} />
         <Route path="settings" element={guard('SETTINGS_MANAGE', <SettingsPage />)} />
-        <Route path="contacts" element={guard('CONTACT_MANAGE', <ContactsPage />)} />
         <Route path="books" element={guard('BOOK_MANAGE', <BooksPage />)} />
         <Route path="books/trash" element={guard('BOOK_MANAGE', <TrashPage />)} />
         <Route path="orders" element={guard('ORDER_MANAGE', <OrdersPage />)} />
