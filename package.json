@@ -1,7 +1,7 @@
 {
     "name": "np-bookstore",
     "private": true,
-    "description": "Website bán sách N&P - Node.js (Express, JavaScript) + React",
+    "description": "Website bán sách PP - Node.js (Express, JavaScript) + React",
     "engines": {
         "node": ">=20.19.0"
     },

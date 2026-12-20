@@ -23,7 +23,7 @@ export async function countOrdersSince(db, from) {
   return Number(row.total);
 }
 
-/** Sách bán chạy: tổng số lượng trong các đơn chưa hủy */
+/** Sách bán chạy: tổng số lượng trong các đơn đã thanh toán, chưa hủy */
 export async function topBooks(db, { from, limit }) {
   const [rows] = await db.query(
     `SELECT BIN_TO_UUID(oi.book_id) AS book_id, MAX(oi.title) AS title, b.image, b.stock, b.deleted_at,
@@ -31,7 +31,7 @@ export async function topBooks(db, { from, limit }) {
      FROM order_items oi
      JOIN orders o ON o.id = oi.order_id
      LEFT JOIN book b ON b.id = oi.book_id
-     WHERE o.status <> 'CANCELLED' AND o.created_at >= ?
+     WHERE o.payment_status = 'PAID' AND o.status <> 'CANCELLED' AND o.created_at >= ?
      GROUP BY oi.book_id, b.image, b.stock, b.deleted_at
      ORDER BY sold DESC, revenue DESC
      LIMIT ?`,
@@ -64,7 +64,9 @@ export async function todoCounts(db) {
        COALESCE(SUM(status = 'APPROVED' AND admin_reply IS NULL), 0) AS unanswered
      FROM review`,
   );
+  const [[contacts]] = await db.query("SELECT COUNT(*) AS total FROM contact_message WHERE status = 'NEW'");
   return {
+    newContacts: Number(contacts.total),
     pendingOrders: Number(orders.pending),
     awaitingTransfer: Number(orders.transfer),
     ordersToShip: Number(orders.to_ship),

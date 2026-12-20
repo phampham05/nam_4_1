@@ -46,6 +46,8 @@ export const ErrorCode = Object.freeze({
   INVALID_IMPORT_FILE: { code: 1450, message: 'Import file is invalid or not supported', status: 400 },
   IMPORT_HAS_ERRORS: { code: 1451, message: 'Import file has invalid rows, please fix them first', status: 400 },
   INVALID_IMAGE_FILE: { code: 1452, message: 'Image must be a JPG, PNG or WEBP file of at most 2MB', status: 400 },
+  AI_UNAVAILABLE: { code: 1500, message: 'AI service is not available', status: 503 },
+  REVIEW_ALREADY_REPLIED: { code: 1454, message: 'This review has already been replied', status: 400 },
   REVIEW_PURCHASE_REQUIRED: { code: 1453, message: 'Only customers who have received this book can review it', status: 403 },
 });
 

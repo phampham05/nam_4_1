@@ -99,10 +99,17 @@ export async function changePassword(userId, input) {
 /** Admin sửa user. ABAC: admin không thể tự gỡ quyền ADMIN của chính mình (tránh tự khóa hệ thống). */
 export async function updateUser(actorId, id, input) {
   await getUserOrThrow(id);
+  const passwordHash = input.password ? await hashPassword(input.password) : null;
 
   await withTransaction(async (conn) => {
-    if (input.fullName !== undefined && input.fullName !== null) {
-      await repo.updateUserProfile(conn, id, { fullName: input.fullName });
+    await repo.updateUserProfile(conn, id, {
+      fullName: input.fullName ?? undefined,
+      phone: input.phone ?? undefined,
+      address: input.address ?? undefined,
+    });
+    if (passwordHash) {
+      await repo.updatePassword(conn, id, passwordHash);
+      await revokeAllRefreshTokensOfUser(conn, id); // đổi mật khẩu -> đăng xuất các phiên cũ
     }
     if (input.roles !== undefined) {
       const roles = await findExistingRoleNames(conn, input.roles);

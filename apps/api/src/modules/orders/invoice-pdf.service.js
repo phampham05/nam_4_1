@@ -85,8 +85,8 @@ export async function renderInvoicePdf(order, store, { loadFonts = loadDefaultFo
   doc.setTitle(`Hóa đơn ${order.orderCode}`, { showInWindowTitleBar: true });
   doc.setAuthor(store.name);
   doc.setSubject(`Hóa đơn bán hàng ${order.orderCode}`);
-  doc.setProducer('N&P Bookstore');
-  doc.setCreator('N&P Bookstore API');
+  doc.setProducer('PP Bookstore');
+  doc.setCreator('PP Bookstore API');
   doc.setCreationDate(issuedAt);
   doc.setModificationDate(issuedAt);
 

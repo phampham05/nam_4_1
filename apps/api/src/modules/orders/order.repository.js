@@ -194,7 +194,7 @@ export async function getStoreInfo(db) {
   const [rows] = await db.query('SELECT store_name, office_address, support_phone FROM system_settings ORDER BY id LIMIT 1');
   const row = rows[0];
   return {
-    name: row?.store_name || 'N&P Bookstore',
+    name: row?.store_name || 'PP Bookstore',
     address: row?.office_address || '',
     phone: row?.support_phone || '',
   };

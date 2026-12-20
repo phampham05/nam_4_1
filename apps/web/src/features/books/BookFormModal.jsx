@@ -3,10 +3,11 @@ import MaterialIcon from '../../components/MaterialIcon.jsx';
 import Modal from '../../components/Modal.jsx';
 import Button from '../../components/ui/Button.jsx';
 import { inputClass, labelClass } from '../../components/ui/styles.js';
+import { api } from '../../lib/api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { booksApi } from './booksApi.js';
 
-const EMPTY = { title: '', author: '', category: '', price: '', stock: '0', rating: '0', image: '', description: '' };
+const EMPTY = { title: '', author: '', category: '', price: '', stock: '0', image: '', description: '' };
 
 const toForm = (book) =>
   book
@@ -16,7 +17,6 @@ const toForm = (book) =>
         category: book.category ?? '',
         price: String(book.price ?? ''),
         stock: String(book.stock ?? 0),
-        rating: String(book.rating ?? 0),
         image: book.image ?? '',
         description: book.description ?? '',
       }
@@ -60,6 +60,20 @@ export default function BookFormModal({ book, categories = [], onClose, onSaved 
     }
   };
 
+  const [writing, setWriting] = useState(false);
+  const suggestDescription = async () => {
+    setWriting(true);
+    setError('');
+    try {
+      const { text } = await api.post('/ai/book-description', { title: form.title, author: form.author, category: form.category });
+      setForm((current) => ({ ...current, description: text }));
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setWriting(false);
+    }
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -70,7 +84,6 @@ export default function BookFormModal({ book, categories = [], onClose, onSaved 
       category: blankToNull(form.category),
       price: Number(form.price),
       stock: Number(form.stock || 0),
-      rating: Number(form.rating || 0),
       image: blankToNull(form.image),
       description: blankToNull(form.description),
     };
@@ -151,16 +164,13 @@ export default function BookFormModal({ book, categories = [], onClose, onSaved 
               <span className={labelClass}>Tồn kho</span>
               <input className={inputClass} type="number" min="0" step="1" value={form.stock} onChange={update('stock')} />
             </label>
-            <label>
-              <span className={labelClass}>Đánh giá (0–5)</span>
-              <input className={inputClass} type="number" min="0" max="5" step="0.1" value={form.rating} onChange={update('rating')} />
-            </label>
           </Section>
 
           <label>
             <span className={labelClass}>Mô tả</span>
             <textarea className={`${inputClass} min-h-28`} maxLength={5000} placeholder="Giới thiệu ngắn về nội dung sách" value={form.description} onChange={update('description')} />
           </label>
+          <Button size="sm" disabled={writing || !form.title.trim()} onClick={suggestDescription}>{writing ? 'Đang viết...' : 'AI viết mô tả'}</Button>
 
           {error ? (
             <p role="alert" className="flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">

@@ -7,6 +7,17 @@ import { initials } from '../lib/format.js';
 /** Menu bên trái: mỗi mục cần 1 quyền, không có quyền thì ẩn mục đó */
 const NAV_GROUPS = [
   {
+    label: 'Thống kê',
+    items: [{ to: '/admin/dashboard', end: false, icon: 'dashboard', label: 'Tổng quan', permission: 'DASHBOARD_VIEW' }],
+  },
+  {
+    label: 'Khách hàng',
+    items: [
+      { to: '/admin/reviews', end: false, icon: 'star', label: 'Đánh giá', permission: 'REVIEW_MANAGE' },
+      { to: '/admin/contacts', end: false, icon: 'mail', label: 'Liên hệ', permission: 'CONTACT_MANAGE' },
+    ],
+  },
+  {
     label: 'Quản lý kho',
     items: [
       { to: '/admin/books', end: true, icon: 'menu_book', label: 'Sách', permission: 'BOOK_MANAGE' },
@@ -17,12 +28,24 @@ const NAV_GROUPS = [
     label: 'Bán hàng',
     items: [{ to: '/admin/orders', end: false, icon: 'receipt_long', label: 'Đơn hàng', permission: 'ORDER_MANAGE' }],
   },
+  {
+    label: 'Hệ thống',
+    items: [
+      { to: '/admin/users', end: false, icon: 'group', label: 'Người dùng', permission: 'USER_MANAGE' },
+      { to: '/admin/settings', end: false, icon: 'settings', label: 'Cài đặt', permission: 'SETTINGS_MANAGE' },
+    ],
+  },
 ];
 
 /** Có ít nhất 1 quyền trong danh sách này mới vào được khu quản trị */
-export const ADMIN_PERMISSIONS = ['BOOK_MANAGE', 'ORDER_MANAGE'];
+export const ADMIN_PERMISSIONS = ['BOOK_MANAGE', 'ORDER_MANAGE', 'DASHBOARD_VIEW', 'REVIEW_MANAGE', 'CONTACT_MANAGE', 'USER_MANAGE', 'SETTINGS_MANAGE'];
 
 const BREADCRUMBS = {
+  '/admin/users': ['Hệ thống', 'Người dùng'],
+  '/admin/settings': ['Hệ thống', 'Cài đặt'],
+  '/admin/dashboard': ['Thống kê', 'Tổng quan'],
+  '/admin/reviews': ['Khách hàng', 'Đánh giá'],
+  '/admin/contacts': ['Khách hàng', 'Liên hệ'],
   '/admin/books': ['Quản lý kho', 'Sách'],
   '/admin/books/trash': ['Quản lý kho', 'Thùng rác'],
   '/admin/orders': ['Bán hàng', 'Đơn hàng'],
@@ -49,7 +72,7 @@ function readCollapsed() {
 
 function Logo({ collapsed }) {
   return (
-    <Link to="/admin/books" className="flex items-center gap-3" title="N&P Bookstore">
+    <Link to="/admin/books" className="flex items-center gap-3" title="PP Bookstore">
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 text-white shadow-sm shadow-blue-600/30">
         <MaterialIcon className="text-[20px]" fill>
           auto_stories

@@ -51,10 +51,10 @@ describe('Settings + Dashboard (integration)', () => {
       'Invalid Vietnamese phone number',
     );
     const saved = (
-      await saveSettings(adminToken, { ...originalSettings, storeName: 'N&P Test Store', stockAlert: true, newReview: false }).expect(200)
+      await saveSettings(adminToken, { ...originalSettings, storeName: 'PP Test Store', stockAlert: true, newReview: false }).expect(200)
     ).body.result;
-    expect(saved).toMatchObject({ storeName: 'N&P Test Store', stockAlert: true, newReview: false });
-    expect((await request(app).get('/settings/public').expect(200)).body.result.storeName).toBe('N&P Test Store');
+    expect(saved).toMatchObject({ storeName: 'PP Test Store', stockAlert: true, newReview: false });
+    expect((await request(app).get('/settings/public').expect(200)).body.result.storeName).toBe('PP Test Store');
   });
 
   it('Dashboard: USER bị chặn; STAFF xem được; đủ số liệu, chuỗi doanh thu đúng số mốc', async () => {

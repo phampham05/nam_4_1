@@ -52,7 +52,7 @@ export async function buildExportFile(books, format) {
 
   // Excel: dữ liệu được ghi dạng giá trị (không phải công thức) -> an toàn khi mở bằng Excel
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'N&P Bookstore';
+  workbook.creator = 'PP Bookstore';
   const sheet = workbook.addWorksheet('Books');
   sheet.columns = BOOK_FIELDS.map((field) => ({ header: field, key: field, width: COLUMN_WIDTHS[field] }));
   sheet.getRow(1).font = { bold: true };

@@ -21,13 +21,9 @@ export const reviewStatusSchema = z.object({
   status: z.preprocess(upper, z.enum(['APPROVED', 'REJECTED'], { message: 'INVALID_REVIEW_STATUS' })),
 });
 
-/** Phản hồi của cửa hàng; chuỗi rỗng = xóa phản hồi */
+/** Phản hồi của cửa hàng (chỉ 1 lần) */
 export const adminReplySchema = z.object({
-  reply: z
-    .string({ message: 'Reply must be a string' })
-    .trim()
-    .max(2000, 'Reply must not exceed 2000 characters')
-    .transform((v) => (v === '' ? null : v)),
+  reply: z.string({ message: 'Reply must be a string' }).trim().min(1, 'Reply must not be blank').max(2000, 'Reply must not exceed 2000 characters'),
 });
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);

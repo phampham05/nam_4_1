@@ -51,6 +51,9 @@ export const createUserSchema = registerSchema.extend({
 /** Admin sửa tài khoản (giống UserUpdateRequest.java: chỉ đổi fullName + roles) */
 export const updateUserSchema = z.object({
   fullName: optionalText(255),
+  phone: z.string().trim().max(20).regex(/^[0-9+\-\s]*$/, 'Phone number is invalid').nullish(),
+  address: optionalText(255),
+  password: passwordSchema.optional(), // đặt lại mật khẩu (bỏ trống = giữ nguyên)
   roles: roleNames.optional(),
 });
 

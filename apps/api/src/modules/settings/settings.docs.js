@@ -15,7 +15,7 @@ export const settingsDocs = {
       security: secured,
       requestBody: jsonBody(
         {
-          storeName: { type: 'string', example: 'N&P Bookstore' },
+          storeName: { type: 'string', example: 'PP Bookstore' },
           officeAddress: { type: 'string', nullable: true, example: 'Hà Nội' },
           supportPhone: { type: 'string', nullable: true, example: '0368619745' },
           newReview: { type: 'boolean', description: 'Hiện đánh giá mới trong "Việc cần làm" của Dashboard' },

@@ -21,10 +21,10 @@ describe('Đánh giá + cài đặt (unit)', () => {
     expect(errorOf(reviewBodySchema, { rating: 5, content: '   ' }).message).toBe('Review content must not be blank');
   });
 
-  it('Admin chỉ chuyển Hiện / Ẩn; phản hồi rỗng = xóa phản hồi', () => {
+  it('Admin chỉ chuyển Hiện / Ẩn; không nhận phản hồi rỗng', () => {
     expect(reviewStatusSchema.parse({ status: 'rejected' }).status).toBe('REJECTED');
     expect(errorOf(reviewStatusSchema, { status: 'PENDING' }).code).toBe(1032);
-    expect(adminReplySchema.parse({ reply: '   ' }).reply).toBeNull();
+    expect(adminReplySchema.safeParse({ reply: '   ' }).success).toBe(false);
   });
 
   it('Hiển thị công khai: che email, không lộ user id', () => {
@@ -39,8 +39,8 @@ describe('Đánh giá + cài đặt (unit)', () => {
   });
 
   it('Cài đặt: tên cửa hàng bắt buộc, hotline phải là SĐT Việt Nam, bỏ trống = null', () => {
-    const ok = settingsSchema.parse({ storeName: ' N&P ', officeAddress: '', supportPhone: '', newReview: true, periodicEmail: false, stockAlert: true });
-    expect(ok).toEqual({ storeName: 'N&P', officeAddress: null, supportPhone: null, newReview: true, periodicEmail: false, stockAlert: true });
+    const ok = settingsSchema.parse({ storeName: ' PP ', officeAddress: '', supportPhone: '', newReview: true, periodicEmail: false, stockAlert: true });
+    expect(ok).toEqual({ storeName: 'PP', officeAddress: null, supportPhone: null, newReview: true, periodicEmail: false, stockAlert: true });
     expect(errorOf(settingsSchema, { storeName: 'A', supportPhone: '123', newReview: true, periodicEmail: true, stockAlert: true }).message).toBe(
       'Invalid Vietnamese phone number',
     );

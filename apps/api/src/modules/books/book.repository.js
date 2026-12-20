@@ -158,7 +158,7 @@ export async function insertBook(db, book) {
   const id = crypto.randomUUID();
   await db.query(
     `INSERT INTO book (id, title, description, author, category, image, price, rating, stock)
-     VALUES (UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES (UUID_TO_BIN(?), ?, ?, ?, ?, ?, ?, 0, ?)`,
     [
       id,
       book.title,
@@ -167,7 +167,6 @@ export async function insertBook(db, book) {
       book.category ?? null,
       book.image ?? null,
       book.price,
-      book.rating ?? 0,
       book.stock ?? 0,
     ],
   );
@@ -178,7 +177,7 @@ export async function insertBook(db, book) {
 export async function updateBook(db, id, book) {
   const [result] = await db.query(
     `UPDATE book SET title = ?, description = ?, author = ?, category = ?, image = ?,
-       price = ?, rating = ?, stock = ?
+       price = ?, stock = ?
      WHERE id = UUID_TO_BIN(?) AND deleted_at IS NULL`,
     [
       book.title,
@@ -187,7 +186,6 @@ export async function updateBook(db, id, book) {
       book.category ?? null,
       book.image ?? null,
       book.price,
-      book.rating ?? 0,
       book.stock ?? 0,
       id,
     ],

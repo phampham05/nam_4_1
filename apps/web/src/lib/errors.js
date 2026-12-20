@@ -23,6 +23,7 @@ const MESSAGES = {
   1450: 'File import không hợp lệ hoặc không được hỗ trợ',
   1451: 'File import còn dòng lỗi, hãy sửa rồi thử lại',
   1452: 'Ảnh phải là JPG, PNG hoặc WEBP và không quá 2MB',
+  1500: 'AI chưa sẵn sàng: hãy kiểm tra Ollama đang chạy và đã tải mô hình',
   9999: 'Có lỗi không xác định, vui lòng thử lại',
 };
 

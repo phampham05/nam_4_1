@@ -16,10 +16,10 @@ import { userDocs } from '../modules/users/user.docs.js';
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
-    title: 'N&P Bookstore API',
+    title: 'PP Bookstore API',
     version: '1.0.0',
     description:
-      'REST API website bán sách N&P (Node.js + Express).\n\n' +
+      'REST API website bán sách PP (Node.js + Express).\n\n' +
       'Cách thử API cần đăng nhập: gọi POST /auth/token, copy giá trị result.token, ' +
       'bấm nút "Authorize" và dán token vào.',
   },

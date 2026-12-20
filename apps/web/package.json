@@ -2,7 +2,7 @@
   "name": "np-bookstore-web",
   "private": true,
   "version": "1.0.0",
-  "description": "Giao diện website bán sách N&P - React (JSX) + Vite",
+  "description": "Giao diện website bán sách PP - React (JSX) + Vite",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -2,7 +2,7 @@ import { pool } from '../../config/database.js';
 import * as settingsRepo from './settings.repository.js';
 
 const DEFAULTS = Object.freeze({
-  storeName: 'N&P Bookstore',
+  storeName: 'PP Bookstore',
   officeAddress: null,
   supportPhone: null,
   newReview: true,
