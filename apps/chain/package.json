@@ -1,0 +1,22 @@
+{
+  "name": "np-bookstore-chain",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart contract xác thực hóa đơn điện tử PP Bookstore (Solidity + Hardhat 2, JavaScript ES Modules)",
+  "type": "module",
+  "scripts": {
+    "compile": "hardhat compile",
+    "test": "hardhat test",
+    "deploy": "hardhat run scripts/deploy.js --network localchain"
+  },
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-chai-matchers": "^2.0.0",
+    "@nomicfoundation/hardhat-ethers": "^3.0.0",
+    "chai": "^4.5.0",
+    "ethers": "^6.13.0",
+    "hardhat": "^2.22.0"
+  }
+}

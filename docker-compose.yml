@@ -38,5 +38,27 @@ services:
       - "8025:8025" # Giao diện web xem email
       - "1025:1025" # SMTP
 
+  # Blockchain cục bộ (Anvil - Foundry) cho môn Lập trình Blockchain: chạy bằng `npm run chain:up`
+  # - chainId 31337, 10 tài khoản test giống Hardhat (KHÔNG dùng trên mạng thật)
+  # - --state: nạp lại dữ liệu chain khi bật, lưu ra volume khi tắt; --state-interval: lưu định kỳ 5 giây/lần
+  #   -> tắt/bật Docker hay khởi động lại máy KHÔNG mất hóa đơn đã ghi
+  chain:
+    image: ghcr.io/foundry-rs/foundry:latest
+    container_name: np-chain
+    restart: unless-stopped
+    user: root # để ghi được vào volume /data
+    entrypoint: ["anvil"]
+    command: ["--host", "0.0.0.0", "--chain-id", "31337", "--state", "/data/state.json", "--state-interval", "5"]
+    ports:
+      - "127.0.0.1:${CHAIN_PORT:-8545}:8545" # chỉ mở cho máy mình, không mở ra mạng LAN
+    volumes:
+      - np_chain_data:/data
+    healthcheck:
+      test: ["CMD", "cast", "block-number", "--rpc-url", "http://127.0.0.1:8545"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
 volumes:
   np_mysql_data:
+  np_chain_data:

@@ -16,6 +16,12 @@
         "test:api": "npm --prefix apps/api run test:all",
         "db:migrate": "npm --prefix apps/api run db:migrate",
         "dev:web": "npm --prefix apps/web run dev",
-        "test:web": "npm --prefix apps/web test"
+        "test:web": "npm --prefix apps/web test",
+        "chain:up": "docker compose up -d chain",
+        "chain:stop": "docker compose stop chain",
+        "chain:logs": "docker compose logs -f chain",
+        "chain:compile": "npm --prefix apps/chain run compile",
+        "chain:deploy": "npm --prefix apps/chain run deploy",
+        "test:chain": "npm --prefix apps/chain test"
     }
 }
