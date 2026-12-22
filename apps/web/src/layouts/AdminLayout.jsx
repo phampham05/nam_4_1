@@ -76,7 +76,7 @@ function Logo({ collapsed }) {
       </span>
       {collapsed ? null : (
         <span className="leading-tight whitespace-nowrap">
-          <span className="block text-sm font-bold text-slate-900">N&amp;P Bookstore</span>
+          <span className="block text-sm font-bold text-slate-900">PP Bookstore</span>
           <span className="block text-[11px] font-medium text-slate-500">Bảng quản trị</span>
         </span>
       )}

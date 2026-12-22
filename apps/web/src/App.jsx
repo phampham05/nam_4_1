@@ -7,8 +7,7 @@ import OrdersPage from './features/orders/OrdersPage.jsx';
 import DashboardPage from './features/dashboard/DashboardPage.jsx';
 import ReviewsPage from './features/reviews/ReviewsPage.jsx';
 import SettingsPage from './features/settings/SettingsPage.jsx';
-import { BookPage, ContactPage, ShopPage } from './features/shop/ShopPages.jsx';
-import { UsersPage } from './features/system/SystemPages.jsx';
+import UsersPage from './features/users/UsersPage.jsx';
 import AdminLayout, { ADMIN_PERMISSIONS } from './layouts/AdminLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 
@@ -46,10 +45,6 @@ export default function App() {
         <Route path="orders" element={guard('ORDER_MANAGE', <OrdersPage />)} />
       </Route>
 
-      {/* Trang khách tối giản, sẽ gộp đầy đủ ở Giai đoạn 4 */}
-      <Route path="/shop" element={<ShopPage />} />
-      <Route path="/shop/:id" element={<BookPage />} />
-      <Route path="/contact" element={<ContactPage />} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
   );

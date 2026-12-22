@@ -51,7 +51,7 @@ const envSchema = z.object({
   VIETQR_BANK_NAME: z.string().trim().min(1).default('Vietcombank'),
   // Không khai báo -> dùng tài khoản GIẢ để demo. Điền tài khoản thật trong .env ở máy bạn (không đưa lên git)
   VIETQR_ACCOUNT_NUMBER: z.string().trim().regex(/^\d{6,20}$/, 'VIETQR_ACCOUNT_NUMBER chỉ gồm 6-20 chữ số').default('0000000000'),
-  VIETQR_ACCOUNT_NAME: z.string().trim().min(1).default('NP BOOKSTORE DEMO'),
+  VIETQR_ACCOUNT_NAME: z.string().trim().min(1).default('PP BOOKSTORE DEMO'),
   // Mã QR hết hạn sau bao nhiêu phút (giống bản Java: 15 phút). Hết hạn -> mở lại đơn sẽ tạo mã mới.
   PAYMENT_SESSION_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 

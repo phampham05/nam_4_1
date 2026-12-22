@@ -56,12 +56,12 @@ describe('Quy tắc đơn hàng (unit) - giống OrdersService.java', () => {
 
   it('Link VietQR: đúng ngân hàng, số tiền làm tròn, nội dung = mã đơn, tên được mã hóa URL', () => {
     const url = new URL(
-      buildVietQrUrl({ bankId: '970436', accountNumber: '0123456789', accountName: 'NP BOOKSTORE' }, 76000.4, 'DH-15513C74'),
+      buildVietQrUrl({ bankId: '970436', accountNumber: '0123456789', accountName: 'PP BOOKSTORE' }, 76000.4, 'DH-15513C74'),
     );
     expect(url.origin).toBe('https://img.vietqr.io');
     expect(url.pathname).toBe('/image/970436-0123456789-compact2.png');
     expect(url.searchParams.get('amount')).toBe('76000');
     expect(url.searchParams.get('addInfo')).toBe('DH-15513C74');
-    expect(url.searchParams.get('accountName')).toBe('NP BOOKSTORE');
+    expect(url.searchParams.get('accountName')).toBe('PP BOOKSTORE');
   });
 });

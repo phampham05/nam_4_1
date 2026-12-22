@@ -50,7 +50,7 @@ export default function LoginPage() {
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25">
             <MaterialIcon fill>auto_stories</MaterialIcon>
           </span>
-          <span className="text-lg font-bold">N&amp;P Bookstore</span>
+          <span className="text-lg font-bold">PP Bookstore</span>
         </div>
         <div className="relative max-w-md">
           <h2 className="text-4xl leading-tight font-bold">Quản lý nhà sách gọn gàng, an toàn.</h2>
@@ -65,7 +65,7 @@ export default function LoginPage() {
             ))}
           </ul>
         </div>
-        <p className="relative text-sm text-blue-200">© N&amp;P Bookstore</p>
+        <p className="relative text-sm text-blue-200">© PP Bookstore</p>
       </div>
 
       {/* Form đăng nhập */}
