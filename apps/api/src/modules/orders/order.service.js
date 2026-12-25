@@ -3,6 +3,14 @@ import { AppError } from '../../common/errors/app-error.js';
 import { env } from '../../config/env.js';
 import { pool, withTransaction } from '../../config/database.js';
 import { clearCart, listCartItems } from '../cart/cart.repository.js';
+import {
+  findFrozenPdf,
+  findInvoice,
+  freezeInvoice,
+  publishInvoice,
+  revokeInvoice,
+  toAdminBlockchainView,
+} from '../invoices/invoice.service.js';
 import { renderInvoicePdf } from './invoice-pdf.service.js';
 import * as orderRepo from './order.repository.js';
 import {
@@ -266,8 +274,12 @@ export async function getOrder(orderId) {
   return loadOrderView(pool, orderId);
 }
 
-/** Đổi trạng thái đơn theo đúng luồng (giống updateOrderStatus() của bản Java) */
+/**
+ * Đổi trạng thái đơn theo đúng luồng (giống updateOrderStatus() của bản Java).
+ * Chuyển sang COMPLETED -> tạo hóa đơn bản chốt (cùng transaction) rồi ghi lên blockchain (sau khi lưu xong).
+ */
 export async function updateStatus(orderId, nextStatus) {
+  let completedNow = false;
   await withTransaction(async (conn) => {
     const order = await orderRepo.findOrder(conn, orderId, { forUpdate: true });
     if (!order) throw new AppError('ORDER_NOT_FOUND');
@@ -297,7 +309,14 @@ export async function updateStatus(orderId, nextStatus) {
       status: nextStatus,
       ...(codCollected ? { paymentStatus: PaymentStatus.PAID, markPaidNow: true } : {}),
     });
+
+    if (nextStatus === OrderStatus.COMPLETED) {
+      await freezeInvoice(conn, await loadOrderView(conn, orderId));
+      completedNow = true;
+    }
   });
+  // Ghi blockchain SAU khi transaction đã lưu: chain tắt cũng không làm hỏng việc hoàn thành đơn
+  if (completedNow) await publishInvoice(orderId);
   return loadOrderView(pool, orderId);
 }
 
@@ -337,10 +356,46 @@ export async function confirmBankTransfer(orderId, confirmedBy) {
 
 // ===================== Hóa đơn PDF =====================
 
-/** Tạo file PDF hóa đơn. Truyền userId -> khách chỉ tải được hóa đơn của chính mình. */
+/**
+ * File PDF hóa đơn. Truyền userId -> khách chỉ tải được hóa đơn của chính mình.
+ * Đơn đã có hóa đơn bản chốt (đã hoàn thành) -> trả ĐÚNG file đã chốt (khớp mã băm trên blockchain).
+ * Đơn chưa hoàn thành -> tạo file mới theo dữ liệu hiện tại.
+ */
 export async function getInvoicePdf(orderId, { userId } = {}) {
   const order = await loadOrderView(pool, orderId, { userId });
-  const store = await orderRepo.getStoreInfo(pool);
-  const buffer = await renderInvoicePdf(order, store);
+  const frozen = await findFrozenPdf(pool, orderId);
+  const buffer = frozen ?? (await renderInvoicePdf(order, await orderRepo.getStoreInfo(pool)));
   return { buffer, fileName: `hoa-don-${order.orderCode}.pdf` };
+}
+
+// ===================== Hóa đơn điện tử trên blockchain (admin) =====================
+
+/** Trạng thái blockchain của 1 đơn + các thao tác được phép */
+export async function getOrderBlockchain(orderId) {
+  const order = await orderRepo.findOrder(pool, orderId);
+  if (!order) throw new AppError('ORDER_NOT_FOUND');
+  return toAdminBlockchainView(await findInvoice(pool, orderId), order.status);
+}
+
+/**
+ * "Phát hành lên chain" (đơn hoàn thành trước khi có tính năng này -> tạo bản chốt rồi ghi)
+ * và "Thử lại" (hóa đơn đang PENDING do lần trước chain tắt). Đã ghi rồi -> không làm gì thêm.
+ */
+export async function issueOrderInvoice(orderId) {
+  await withTransaction(async (conn) => {
+    const order = await orderRepo.findOrder(conn, orderId, { forUpdate: true });
+    if (!order) throw new AppError('ORDER_NOT_FOUND');
+    if (order.status !== OrderStatus.COMPLETED) throw new AppError('INVOICE_NOT_ISSUABLE');
+    if (!(await findInvoice(conn, orderId))) await freezeInvoice(conn, await loadOrderView(conn, orderId));
+  });
+  await publishInvoice(orderId);
+  return getOrderBlockchain(orderId);
+}
+
+/** Thu hồi hóa đơn (trả hàng / hoàn tiền): ghi thêm giao dịch thu hồi lên chain, đơn giữ nguyên trạng thái */
+export async function revokeOrderInvoice(orderId, reason, revokedBy) {
+  const order = await orderRepo.findOrder(pool, orderId);
+  if (!order) throw new AppError('ORDER_NOT_FOUND');
+  await revokeInvoice(orderId, reason, revokedBy);
+  return getOrderBlockchain(orderId);
 }

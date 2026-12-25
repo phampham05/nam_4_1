@@ -1,9 +1,6 @@
--- Khôi phục sau bản cũ của migration 005 (quyết định ngày 2026-12-21).
---
--- 1) Điểm sao: sách CHƯA có đánh giá đang hiện -> trả lại điểm gốc trong database/bookstore.sql.
---    Sách đã có đánh giá đang hiện -> điểm = trung bình các đánh giá đó (quy tắc của 3B).
---    Nếu máy chưa từng chạy bản cũ của 005 thì bước này không làm thay đổi gì với sách gốc.
---    Sách bạn tự thêm sau này (không có trong file gốc) không có điểm gốc để khôi phục -> giữ nguyên.
+-- 1) Điểm sao:
+--    Sách đã có đánh giá đang hiện -> điểm = trung bình các đánh giá đó.
+--    Sách tự thêm sau này (không có trong file gốc) không có điểm gốc để khôi phục -> giữ nguyên.
 CREATE TEMPORARY TABLE seed_book_rating (id BINARY(16) PRIMARY KEY, rating DOUBLE NOT NULL);
 INSERT INTO seed_book_rating (id, rating) VALUES
   (0x019df0df12107197aaf8deda0bc1d161, 4.9),
@@ -38,5 +35,5 @@ SET b.rating = r.avg_rating;
 
 DROP TEMPORARY TABLE seed_book_rating;
 
--- 2) Trang Liên hệ chỉ hiển thị thông tin -> bỏ bảng tin nhắn do bản cũ của 005 tạo (nếu có).
+-- 2) Trang Liên hệ chỉ hiển thị thông tin.
 DROP TABLE IF EXISTS contact_message;

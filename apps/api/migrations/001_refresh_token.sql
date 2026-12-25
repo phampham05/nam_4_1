@@ -1,4 +1,4 @@
--- Giai đoạn 1B: bảng lưu refresh token (chỉ lưu bản băm SHA-256, không lưu token gốc)
+-- bảng lưu refresh token (chỉ lưu bản băm SHA-256, không lưu token gốc)
 -- Chỉ THÊM bảng mới, không sửa bảng cũ.
 CREATE TABLE IF NOT EXISTS `refresh_token` (
   `id`          CHAR(36)     NOT NULL,

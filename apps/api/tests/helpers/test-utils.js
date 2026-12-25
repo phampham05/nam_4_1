@@ -25,6 +25,7 @@ export async function cleanupTestOrders() {
   );
   const ids = rows.map((r) => r.id);
   if (ids.length > 0) {
+    await pool.query('DELETE FROM invoice_blockchain WHERE order_id IN (?)', [ids]); // hóa đơn bản chốt (5B)
     await pool.query('DELETE FROM payment_session WHERE order_id IN (?)', [ids]);
     await pool.query('DELETE FROM order_items WHERE order_id IN (?)', [ids]);
     await pool.query('DELETE FROM orders WHERE id IN (?)', [ids]);

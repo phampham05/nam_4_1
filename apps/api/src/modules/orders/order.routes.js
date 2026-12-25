@@ -3,6 +3,7 @@ import { ok } from '../../common/api-response.js';
 import { Permission } from '../../common/permissions.js';
 import { authenticate, authorize, currentAuth } from '../../middlewares/auth.js';
 import { validateBody } from '../../middlewares/validate.js';
+import { revokeInvoiceSchema } from '../invoices/invoice.schemas.js';
 import { adminOrderQuerySchema, createOrderSchema, orderIdSchema, updateStatusSchema } from './order.schemas.js';
 import * as orderService from './order.service.js';
 
@@ -47,6 +48,19 @@ orderRouter.post('/admin/:id/confirm-payment', canManageOrders, async (req, res)
 
 orderRouter.get('/admin/:id/invoice', canManageOrders, async (req, res) => {
   sendPdf(res, await orderService.getInvoicePdf(idParam(req)), req.query.download === '1');
+});
+
+// Hóa đơn điện tử trên blockchain (Giai đoạn 5B)
+orderRouter.get('/admin/:id/blockchain', canManageOrders, async (req, res) => {
+  res.json(ok(await orderService.getOrderBlockchain(idParam(req))));
+});
+
+orderRouter.post('/admin/:id/blockchain/issue', canManageOrders, async (req, res) => {
+  res.json(ok(await orderService.issueOrderInvoice(idParam(req))));
+});
+
+orderRouter.post('/admin/:id/blockchain/revoke', canManageOrders, validateBody(revokeInvoiceSchema), async (req, res) => {
+  res.json(ok(await orderService.revokeOrderInvoice(idParam(req), req.body.reason, currentAuth(req).email)));
 });
 
 // ===== Khách hàng: chỉ thao tác trên đơn CỦA CHÍNH MÌNH =====

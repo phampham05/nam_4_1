@@ -3,7 +3,7 @@
     "private": true,
     "description": "Website bán sách PP - Node.js (Express, JavaScript) + React",
     "engines": {
-        "node": ">=20.19.0"
+        "node": ">=22.10.0"
     },
     "scripts": {
         "db:up": "docker compose up -d mysql",

@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { PDFDocument, rgb } from 'pdf-lib';
+import QRCode from 'qrcode';
 import { API_ROOT } from '../../config/env.js';
 import {
   formatDateTime,
@@ -45,6 +46,36 @@ async function loadDefaultFonts(doc) {
   };
 }
 
+/**
+ * Vẽ mã QR bằng các ô vuông vector (không dùng ảnh PNG) -> nét, nhẹ và luôn giống nhau giữa các lần tạo.
+ * Các ô đen liền nhau trên cùng 1 hàng được gộp thành 1 hình chữ nhật cho file gọn hơn.
+ */
+export function drawQrCode(page, value, { x, y, size, color = rgb(0, 0, 0) }) {
+  const qr = QRCode.create(value, { errorCorrectionLevel: 'M' });
+  const count = qr.modules.size;
+  const quiet = 2; // viền trắng quanh mã để máy quét dễ nhận
+  const cell = size / (count + quiet * 2);
+  page.drawRectangle({ x, y, width: size, height: size, color: rgb(1, 1, 1) });
+  for (let row = 0; row < count; row += 1) {
+    let col = 0;
+    while (col < count) {
+      if (!qr.modules.get(row, col)) {
+        col += 1;
+        continue;
+      }
+      const start = col;
+      while (col < count && qr.modules.get(row, col)) col += 1;
+      page.drawRectangle({
+        x: x + (start + quiet) * cell,
+        y: y + size - (row + quiet + 1) * cell,
+        width: (col - start) * cell,
+        height: cell,
+        color,
+      });
+    }
+  }
+}
+
 /** Cắt chữ thành nhiều dòng vừa với độ rộng cho trước */
 export function wrapText(text, font, size, maxWidth) {
   const words = String(text ?? '').split(/\s+/).filter(Boolean);
@@ -75,9 +106,10 @@ export function wrapText(text, font, size, maxWidth) {
  * @param order  dữ liệu đơn (toOrderView)
  * @param store  { name, address, phone } từ system_settings
  * @param options.loadFonts  (doc) => Promise<{ regular, bold }> - mặc định dùng DejaVu Sans
+ * @param options.verifyUrl  link trang xác thực -> in mã QR + link ở chân trang (hóa đơn bản chốt khi đơn hoàn thành)
  * @returns Buffer chứa file PDF
  */
-export async function renderInvoicePdf(order, store, { loadFonts = loadDefaultFonts } = {}) {
+export async function renderInvoicePdf(order, store, { loadFonts = loadDefaultFonts, verifyUrl } = {}) {
   const doc = await PDFDocument.create({ updateMetadata: false });
   const fonts = await loadFonts(doc);
 
@@ -226,14 +258,30 @@ export async function renderInvoicePdf(order, store, { loadFonts = loadDefaultFo
   }
 
   // ---------- Chân trang ----------
+  const qrSize = verifyUrl ? 86 : 0;
   y -= 40;
-  if (y < PAGE.margin + 30) newPage();
+  if (y - (verifyUrl ? qrSize + 16 : 30) < PAGE.margin) newPage();
   hr(y);
+  const footerWidth = verifyUrl ? contentWidth - qrSize - 16 : contentWidth;
   text('Cảm ơn quý khách đã mua sách tại cửa hàng!', PAGE.margin, y - 16, { size: 9.5, font: fonts.bold });
   const note = `Hóa đơn được tạo tự động bởi hệ thống ${store.name}. Mã đơn ${order.orderCode} dùng để tra cứu và đối chiếu.`;
-  wrapText(note, fonts.regular, 8, contentWidth).forEach((line, i) => {
+  const noteLines = wrapText(note, fonts.regular, 8, footerWidth);
+  noteLines.forEach((line, i) => {
     text(line, PAGE.margin, y - 30 - i * 10, { size: 8, color: COLORS.muted });
   });
+
+  if (verifyUrl) {
+    // Mã QR chỉ chứa link trang xác thực + mã đơn (KHÔNG chứa mã băm của chính file -> tránh vòng lặp)
+    drawQrCode(page, verifyUrl, { x: PAGE.width - PAGE.margin - qrSize, y: y - 8 - qrSize, size: qrSize, color: COLORS.text });
+    let infoY = y - 30 - noteLines.length * 10 - 8;
+    text('Hóa đơn điện tử được xác thực trên Blockchain', PAGE.margin, infoY, { size: 8.5, font: fonts.bold, color: COLORS.primary });
+    infoY -= 11;
+    const how = 'Quét mã QR bên cạnh, hoặc mở link dưới đây rồi tải file PDF này lên để kiểm tra hóa đơn có bị chỉnh sửa hay không:';
+    for (const line of [...wrapText(how, fonts.regular, 8, footerWidth), ...wrapText(verifyUrl, fonts.regular, 8, footerWidth)]) {
+      text(line, PAGE.margin, infoY, { size: 8, color: COLORS.muted });
+      infoY -= 10;
+    }
+  }
 
   // Đánh số trang
   const pages = doc.getPages();

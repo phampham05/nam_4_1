@@ -12,6 +12,7 @@ import { bookRouter } from './modules/books/book.routes.js';
 import { cartRouter } from './modules/cart/cart.routes.js';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
+import { invoiceRouter } from './modules/invoices/invoice.routes.js';
 import { orderRouter } from './modules/orders/order.routes.js';
 import { bookReviewRouter, reviewAdminRouter } from './modules/reviews/review.routes.js';
 import { permissionRouter, roleRouter } from './modules/roles/role.routes.js';
@@ -54,6 +55,7 @@ export function createApp() {
   app.use('/books', bookRouter);
   app.use('/cart', cartRouter);
   app.use('/orders', orderRouter);
+  app.use('/invoices', invoiceRouter); // xác thực hóa đơn công khai (blockchain)
   app.use('/reviews/admin', reviewAdminRouter);
   app.use('/ai', aiRouter);
   app.use('/settings', settingsRouter);

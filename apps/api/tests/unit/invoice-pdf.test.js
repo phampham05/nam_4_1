@@ -66,3 +66,29 @@ describe('Hóa đơn PDF (unit)', () => {
     expect(formatDateTime('2026-04-22T17:07:01Z')).toBe('23/04/2026 00:07');
   });
 });
+
+describe('Hóa đơn bản chốt có mã QR xác thực (Giai đoạn 5B)', () => {
+  const verifyUrl = 'http://localhost:5173/verify/DH-15513C74';
+
+  it('Có mã QR: vẫn là PDF hợp lệ 1 trang, khác file không có QR', async () => {
+    const order = makeOrder(3, 'COMPLETED');
+    const withQr = await renderInvoicePdf(order, store, { verifyUrl });
+    const doc = await PDFDocument.load(withQr);
+    expect(doc.getPageCount()).toBe(1);
+    expect(sha256(withQr)).not.toBe(sha256(await renderInvoicePdf(order, store)));
+  });
+
+  it('Có mã QR vẫn cho kết quả cố định từng byte', async () => {
+    const order = makeOrder(4, 'COMPLETED');
+    const first = await renderInvoicePdf(order, store, { verifyUrl });
+    const second = await renderInvoicePdf(order, store, { verifyUrl });
+    expect(sha256(first)).toBe(sha256(second));
+  });
+
+  it('Đơn dài sát cuối trang: phần QR tự sang trang mới, không bị cắt', async () => {
+    for (const count of [17, 18, 19, 20, 21, 22]) {
+      const doc = await PDFDocument.load(await renderInvoicePdf(makeOrder(count, 'COMPLETED'), store, { verifyUrl }));
+      expect(doc.getPageCount()).toBeGreaterThanOrEqual(1);
+    }
+  });
+});

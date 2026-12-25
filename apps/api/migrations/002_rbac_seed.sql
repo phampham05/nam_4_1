@@ -1,4 +1,4 @@
--- Giai đoạn 1B: dữ liệu phân quyền RBAC (role STAFF + danh sách permission)
+-- Dữ liệu phân quyền RBAC (role STAFF + danh sách permission)
 -- INSERT IGNORE: chạy lại nhiều lần không bị lỗi, không ghi đè dữ liệu có sẵn.
 
 INSERT IGNORE INTO `role` (`name`, `description`) VALUES

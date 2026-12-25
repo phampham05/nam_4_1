@@ -49,15 +49,37 @@ const envSchema = z.object({
   // Mã ngân hàng theo danh sách của VietQR (vd: 970436 = Vietcombank, 970418 = BIDV, 970422 = MB)
   VIETQR_BANK_ID: z.string().trim().regex(/^\d{6}$/, 'VIETQR_BANK_ID phải là mã BIN 6 số').default('970436'),
   VIETQR_BANK_NAME: z.string().trim().min(1).default('Vietcombank'),
-  // Không khai báo -> dùng tài khoản GIẢ để demo. Điền tài khoản thật trong .env ở máy bạn (không đưa lên git)
+  // Điền tài khoản thật trong .env ở máy bạn
   VIETQR_ACCOUNT_NUMBER: z.string().trim().regex(/^\d{6,20}$/, 'VIETQR_ACCOUNT_NUMBER chỉ gồm 6-20 chữ số').default('0000000000'),
   VIETQR_ACCOUNT_NAME: z.string().trim().min(1).default('PP BOOKSTORE DEMO'),
-  // Mã QR hết hạn sau bao nhiêu phút (giống bản Java: 15 phút). Hết hạn -> mở lại đơn sẽ tạo mã mới.
+  // Mã QR hết hạn sau bao nhiêu phút (15 phút). Hết hạn -> mở lại đơn sẽ tạo mã mới.
   PAYMENT_SESSION_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 
   // ----- Trợ lý AI chạy trên máy bằng Ollama (miễn phí, dữ liệu không gửi ra ngoài) -----
   OLLAMA_URL: z.string().url().default('http://localhost:11434'),
   OLLAMA_MODEL: z.string().trim().min(1).default('qwen3:4b'),
+
+  // ----- Blockchain: hóa đơn điện tử (chain Anvil trong Docker, `npm run chain:up`) -----
+  CHAIN_RPC_URL: z.string().url().default('http://127.0.0.1:8545'),
+  CHAIN_ID: z.coerce.number().int().positive().default(31337),
+  // Địa chỉ contract InvoiceRegistry (in ra khi chạy `npm run chain:deploy`). Bỏ trống -> tắt ghi blockchain.
+  INVOICE_CONTRACT_ADDRESS: z
+    .string()
+    .trim()
+    .regex(/^0x[0-9a-fA-F]{40}$/, 'INVOICE_CONTRACT_ADDRESS phải có dạng 0x + 40 ký tự hex')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  // Khóa riêng của ví cửa hàng (chủ contract). Bỏ trống -> tắt ghi blockchain.
+  CHAIN_PRIVATE_KEY: z
+    .string()
+    .trim()
+    .regex(/^0x[0-9a-fA-F]{64}$/, 'CHAIN_PRIVATE_KEY phải có dạng 0x + 64 ký tự hex')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  // Thời gian chờ tối đa mỗi lần gọi blockchain (ms)
+  CHAIN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
+  // Địa chỉ trang web công khai, dùng để tạo mã QR xác thực trên hóa đơn: <PUBLIC_VERIFY_URL>/verify/<mã đơn>
+  PUBLIC_VERIFY_URL: z.string().url().default('http://localhost:5173'),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -73,6 +95,7 @@ if (!parsed.success) {
 export const env = {
   ...parsed.data,
   PUBLIC_BASE_URL: (parsed.data.PUBLIC_BASE_URL ?? `http://localhost:${parsed.data.PORT}`).replace(/\/+$/, ''),
+  PUBLIC_VERIFY_URL: parsed.data.PUBLIC_VERIFY_URL.replace(/\/+$/, ''),
 };
 
 /** Thư mục gốc của API (apps/api) */

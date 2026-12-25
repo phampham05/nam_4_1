@@ -48,6 +48,17 @@ export const ErrorCode = Object.freeze({
   INVALID_IMAGE_FILE: { code: 1452, message: 'Image must be a JPG, PNG or WEBP file of at most 2MB', status: 400 },
   AI_UNAVAILABLE: { code: 1500, message: 'AI service is not available', status: 503 },
   REVIEW_PURCHASE_REQUIRED: { code: 1453, message: 'Only customers who have received this book can review it', status: 403 },
+
+  // ----- Hóa đơn điện tử trên blockchain (Giai đoạn 5B) -----
+  INVOICE_NOT_FOUND: { code: 1460, message: 'Invoice has not been created for this order', status: 404 },
+  INVOICE_NOT_ISSUABLE: { code: 1461, message: 'Only completed orders can be issued on the blockchain', status: 400 },
+  INVOICE_NOT_REVOCABLE: { code: 1462, message: 'Only invoices issued on the blockchain can be revoked', status: 400 },
+  INVOICE_ALREADY_REVOKED: { code: 1463, message: 'Invoice has already been revoked', status: 400 },
+  INVOICE_CHAIN_CONFLICT: { code: 1464, message: 'The blockchain already holds a different invoice for this order code', status: 409 },
+  CHAIN_NOT_CONFIGURED: { code: 1501, message: 'Blockchain is not configured', status: 503 },
+  CHAIN_UNAVAILABLE: { code: 1502, message: 'Blockchain is not available', status: 503 },
+  CHAIN_CONTRACT_MISSING: { code: 1503, message: 'Invoice contract was not found on the blockchain', status: 503 },
+  CHAIN_NOT_OWNER: { code: 1504, message: 'Server wallet is not allowed to write invoices', status: 503 },
 });
 
 /** Kiểm tra một chuỗi có phải tên mã lỗi hợp lệ không, vd: 'BOOK_NOT_FOUND' */
