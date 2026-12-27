@@ -64,8 +64,13 @@ export function toChainError(err) {
 
 /** Chain client "tắt": dùng khi chưa cấu hình, và mặc định khi chạy test (không ghi rác lên chain thật) */
 function createDisabledClient() {
+  const missing = ['INVOICE_CONTRACT_ADDRESS', 'CHAIN_PRIVATE_KEY'].filter((name) => !env[name]);
+  // Nói rõ thiếu biến nào để dễ sửa (khởi động lại API sau khi sửa .env)
+  const reason = isTest
+    ? 'Blockchain is disabled while running tests'
+    : `Blockchain is not configured: missing ${missing.join(', ')} in apps/api/.env (restart the API after editing)`;
   const fail = async () => {
-    throw new AppError('CHAIN_NOT_CONFIGURED');
+    throw new AppError('CHAIN_NOT_CONFIGURED', reason);
   };
   return {
     configured: false,

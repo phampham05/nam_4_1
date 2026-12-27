@@ -33,3 +33,10 @@ export function initials(nameOrEmail) {
   const letters = words.length > 1 ? words[0][0] + words[words.length - 1][0] : (words[0] ?? '?').slice(0, 2);
   return letters.toUpperCase();
 }
+
+/** Rút gọn mã băm / địa chỉ ví để hiển thị: 0x5FbDB2315678afec... -> "0x5FbD…0aa3" */
+export function shortHash(value, head = 6, tail = 4) {
+  if (!value) return '';
+  const text = String(value);
+  return text.length <= head + tail + 1 ? text : `${text.slice(0, head)}…${text.slice(-tail)}`;
+}

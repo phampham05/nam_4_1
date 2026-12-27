@@ -9,7 +9,17 @@ import { saveBlob } from '../../src/lib/api.js';
 // Không thật sự tải file trong môi trường test
 vi.mock('../../src/lib/api.js', async (importOriginal) => ({ ...(await importOriginal()), saveBlob: vi.fn() }));
 vi.mock('../../src/features/orders/ordersApi.js', () => ({
-  ordersApi: { list: vi.fn(), stats: vi.fn(), get: vi.fn(), updateStatus: vi.fn(), confirmPayment: vi.fn(), invoice: vi.fn() },
+  ordersApi: {
+    list: vi.fn(),
+    stats: vi.fn(),
+    get: vi.fn(),
+    updateStatus: vi.fn(),
+    confirmPayment: vi.fn(),
+    invoice: vi.fn(),
+    blockchain: vi.fn(),
+    issueInvoice: vi.fn(),
+    revokeInvoice: vi.fn(),
+  },
 }));
 
 const baseOrder = {

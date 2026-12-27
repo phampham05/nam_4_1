@@ -4,6 +4,7 @@ import MaterialIcon from '../../components/MaterialIcon.jsx';
 import Modal from '../../components/Modal.jsx';
 import Badge from '../../components/ui/Badge.jsx';
 import Button from '../../components/ui/Button.jsx';
+import BlockchainPanel from './BlockchainPanel.jsx';
 import { formatCurrency, formatDateTime } from '../../lib/format.js';
 import {
   awaitsTransferConfirmation,
@@ -166,6 +167,8 @@ export default function OrderDetailModal({ order, busy, onClose, onChangeStatus,
             <span className="text-lg font-bold text-blue-600 tabular-nums">{formatCurrency(order.totalPrice)}</span>
           </div>
         </Section>
+
+        <BlockchainPanel order={order} />
       </Modal>
 
       {confirming === 'CANCELLED' ? (

@@ -8,6 +8,7 @@ import DashboardPage from './features/dashboard/DashboardPage.jsx';
 import ReviewsPage from './features/reviews/ReviewsPage.jsx';
 import SettingsPage from './features/settings/SettingsPage.jsx';
 import UsersPage from './features/users/UsersPage.jsx';
+import VerifyPage from './features/verify/VerifyPage.jsx';
 import AdminLayout, { ADMIN_PERMISSIONS } from './layouts/AdminLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 
@@ -25,6 +26,10 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+
+      {/* Trang CÔNG KHAI xác thực hóa đơn trên blockchain (không cần đăng nhập, mã QR trên hóa đơn trỏ tới đây) */}
+      <Route path="/verify" element={<VerifyPage />} />
+      <Route path="/verify/:code" element={<VerifyPage />} />
 
       {/* Khu quản trị: phải đăng nhập + có ít nhất 1 quyền quản trị (ADMIN, STAFF) */}
       <Route

@@ -9,4 +9,8 @@ export const ordersApi = {
   confirmPayment: (id) => api.post(`/orders/admin/${id}/confirm-payment`),
   /** Tải file PDF hóa đơn (có gửi kèm token) -> { blob, fileName } */
   invoice: (id) => api.download(`/orders/admin/${id}/invoice`, { download: 1 }),
+  /** Hóa đơn điện tử trên blockchain (Giai đoạn 5) */
+  blockchain: (id) => api.get(`/orders/admin/${id}/blockchain`),
+  issueInvoice: (id) => api.post(`/orders/admin/${id}/blockchain/issue`),
+  revokeInvoice: (id, reason) => api.post(`/orders/admin/${id}/blockchain/revoke`, { reason }),
 };
