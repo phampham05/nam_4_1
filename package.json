@@ -23,6 +23,7 @@
         "chain:logs": "docker compose logs -f chain",
         "chain:compile": "npm --prefix apps/chain run compile",
         "chain:deploy": "npm --prefix apps/chain run deploy",
+        "chain:deploy:payment": "npm --prefix apps/chain run deploy:payment",
         "test:chain": "npm --prefix apps/chain test",
         "sepay:simulate": "npm --prefix apps/api run sepay:simulate --",
         "tunnel:api": "docker run --rm cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://host.docker.internal:8080"

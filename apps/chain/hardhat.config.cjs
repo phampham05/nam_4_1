@@ -21,5 +21,10 @@ module.exports = {
       chainId: 31337,
       accounts: [process.env.CHAIN_PRIVATE_KEY || ANVIL_ACCOUNT_0],
     },
+    // Testnet Sepolia (CHƯA dùng - đồ án demo trên Anvil vì faucet Sepolia có thể đòi ETH thật).
+    // Chỉ bật khi có đủ 2 biến môi trường; khóa ví KHÔNG ghi vào file này.
+    ...(process.env.SEPOLIA_RPC_URL && process.env.SEPOLIA_PRIVATE_KEY
+      ? { sepolia: { url: process.env.SEPOLIA_RPC_URL, chainId: 11155111, accounts: [process.env.SEPOLIA_PRIVATE_KEY] } }
+      : {}),
   },
 };

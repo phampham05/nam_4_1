@@ -7,7 +7,8 @@
   "scripts": {
     "compile": "hardhat compile",
     "test": "hardhat test",
-    "deploy": "hardhat run scripts/deploy.js --network localchain"
+    "deploy": "hardhat run scripts/deploy.js --network localchain",
+    "deploy:payment": "hardhat run scripts/deploy-payment.js --network localchain"
   },
   "engines": {
     "node": ">=22.10.0"
