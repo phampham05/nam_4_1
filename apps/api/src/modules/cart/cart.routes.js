@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { ok } from '../../common/api-response.js';
-import { authenticate, currentAuth } from '../../middlewares/auth.js';
+import { authenticate, currentAuth, customerOnly } from '../../middlewares/auth.js';
 import { validateBody } from '../../middlewares/validate.js';
 import { addToCartSchema, cartItemIdSchema, updateCartSchema } from './cart.schemas.js';
 import * as cartService from './cart.service.js';
@@ -16,7 +16,7 @@ cartRouter.get('/', async (req, res) => {
   res.json(ok(await cartService.getCart(currentAuth(req).userId)));
 });
 
-cartRouter.post('/', validateBody(addToCartSchema), async (req, res) => {
+cartRouter.post('/', customerOnly, validateBody(addToCartSchema), async (req, res) => {
   res.json(ok(await cartService.addToCart(currentAuth(req).userId, req.body)));
 });
 
@@ -25,7 +25,7 @@ cartRouter.delete('/clear', async (req, res) => {
   res.json(ok(await cartService.clear(currentAuth(req).userId)));
 });
 
-cartRouter.put('/:id', validateBody(updateCartSchema), async (req, res) => {
+cartRouter.put('/:id', customerOnly, validateBody(updateCartSchema), async (req, res) => {
   const itemId = cartItemIdSchema.parse(req.params.id);
   res.json(ok(await cartService.updateQuantity(currentAuth(req).userId, itemId, req.body.quantity)));
 });

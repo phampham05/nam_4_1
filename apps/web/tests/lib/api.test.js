@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, buildUrl, parseFileName, setAccessToken, setSessionExpiredHandler } from '../../src/lib/api.js';
+import { api, ApiError, buildUrl, parseFileName, setAccessToken, setAuthArea, setSessionExpiredHandler } from '../../src/lib/api.js';
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -37,6 +37,22 @@ describe('lib/api - gọi API và tự làm mới token', () => {
     await expect(api.get('/books/trash')).resolves.toBe('ok');
     expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/refresh');
     expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer new-token');
+  });
+
+  it('Khu quản trị (area=admin) -> làm mới bằng /auth/admin/refresh (phiên riêng, cookie np_admin_refresh)', async () => {
+    setAuthArea('admin');
+    setAccessToken('admin-old');
+    fetchMock
+      .mockResolvedValueOnce(json(401, { code: 1006, message: 'Unauthenticated' }))
+      .mockResolvedValueOnce(json(200, { code: 1000, result: { token: 'admin-new', authenticated: true } }))
+      .mockResolvedValueOnce(json(200, { code: 1000, result: 'ok' }));
+    try {
+      await expect(api.get('/orders/admin')).resolves.toBe('ok');
+      expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/admin/refresh');
+      expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe('Bearer admin-new');
+    } finally {
+      setAuthArea('shop');
+    }
   });
 
   it('Nhiều request cùng bị 401 -> chỉ refresh ĐÚNG 1 lần (tránh bị coi là dùng lại refresh token)', async () => {

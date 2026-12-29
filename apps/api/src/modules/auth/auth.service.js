@@ -28,6 +28,23 @@ function assertActive(user) {
   if (user.status === 'DISABLED') throw new AppError('ACCOUNT_DISABLED');
 }
 
+/** Nhân viên = có vai trò ADMIN hoặc STAFF */
+export const isStaffRoles = (roles) => roles.some((role) => role.name === 'ADMIN' || role.name === 'STAFF');
+const isStaffUser = async (db, userId) => isStaffRoles((await loadRolesForUsers(db, [userId])).get(userId) ?? []);
+
+/**
+ * Hai khu đăng nhập trên cùng 1 web (Giai đoạn 7A):
+ * - 'admin': chỉ nhân viên (ADMIN / STAFF) - khách bị từ chối
+ * - 'shop' : chỉ khách hàng - tài khoản nhân viên phải dùng trang đăng nhập quản trị
+ * - undefined: không kiểm tra (giữ tương thích Swagger / test cũ)
+ */
+async function assertArea(db, user, area) {
+  if (!area) return;
+  const staff = await isStaffUser(db, user.id);
+  if (area === 'admin' && !staff) throw new AppError('ADMIN_ACCOUNT_REQUIRED');
+  if (area === 'shop' && staff) throw new AppError('STAFF_USE_ADMIN_LOGIN');
+}
+
 /**
  * Tạo cặp token:
  * - token: access token (JWT) -> trả trong body như bản Java: { token, authenticated }
@@ -56,12 +73,13 @@ async function issueTokens(db, user, userAgent, replacesTokenId) {
  * Đăng nhập. Email không tồn tại và sai mật khẩu trả CÙNG một lỗi (1006)
  * -> chống dò tìm email đã đăng ký (bản Java trả 2 lỗi khác nhau).
  */
-export async function login(email, password, userAgent) {
+export async function login(email, password, userAgent, { area } = {}) {
   const user = await findUserByEmail(pool, email);
   const passwordOk = await verifyPassword(password, user?.password ?? DUMMY_PASSWORD_HASH);
   if (!user || !passwordOk) throw new AppError('UNAUTHENTICATED');
 
   assertActive(user);
+  await assertArea(pool, user, area); // chỉ kiểm tra SAU khi đúng mật khẩu -> không lộ thông tin tài khoản
   return issueTokens(pool, user, userAgent);
 }
 
@@ -70,7 +88,7 @@ export async function login(email, password, userAgent) {
  * Nếu token ĐÃ BỊ THU HỒI lại được gửi lên -> nghi bị đánh cắp -> thu hồi toàn bộ token của user.
  * (Lỗi được ném SAU khi transaction commit để việc thu hồi không bị rollback.)
  */
-export async function refresh(rawToken, userAgent) {
+export async function refresh(rawToken, userAgent, { area } = {}) {
   if (!rawToken) throw new AppError('UNAUTHENTICATED');
 
   const outcome = await withTransaction(async (conn) => {
@@ -88,6 +106,11 @@ export async function refresh(rawToken, userAgent) {
     const user = await findUserById(conn, stored.user_id);
     if (!user) return { ok: false, reason: 'UNAUTHENTICATED' };
     if (user.status === 'DISABLED') return { ok: false, reason: 'ACCOUNT_DISABLED' };
+    // Phiên quản trị: nhân viên bị gỡ quyền thì không gia hạn được nữa
+    if (area === 'admin' && !(await isStaffUser(conn, user.id))) {
+      await revokeRefreshToken(conn, stored.id, null);
+      return { ok: false, reason: 'ADMIN_ACCOUNT_REQUIRED' };
+    }
 
     return { ok: true, tokens: await issueTokens(conn, user, userAgent, stored.id) };
   });

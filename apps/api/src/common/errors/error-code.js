@@ -39,6 +39,10 @@ export const ErrorCode = Object.freeze({
   INVALID_REVIEW_STATUS: { code: 1032, message: 'Review status is invalid', status: 400 },
   REVIEW_ALREADY_EXISTS: { code: 1033, message: 'Review already exists for this book', status: 400 },
   REVIEW_PERMISSION_DENIED: { code: 1034, message: 'You do not have permission to modify this review', status: 403 },
+  // ----- Tách 2 khu đăng nhập: khách hàng / quản trị (Giai đoạn 7A) -----
+  ADMIN_ACCOUNT_REQUIRED: { code: 1035, message: 'This account cannot sign in to the admin area', status: 403 },
+  STAFF_USE_ADMIN_LOGIN: { code: 1036, message: 'Staff accounts must sign in at the admin login page', status: 403 },
+  STAFF_CANNOT_PURCHASE: { code: 1037, message: 'Staff accounts cannot buy in the store', status: 403 },
 
   // ----- Mã mới (bản Node.js) -----
   ROUTE_NOT_FOUND: { code: 1404, message: 'Resource not found', status: 404 },

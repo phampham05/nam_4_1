@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
 import MaterialIcon from '../components/MaterialIcon.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -12,7 +12,35 @@ const FEATURES = [
   { icon: 'bolt', text: 'Phím tắt giúp thao tác nhanh hơn' },
 ];
 
-export default function LoginPage() {
+const COPY = {
+  shop: {
+    title: 'Chào mừng trở lại',
+    subtitle: 'Đăng nhập để mua sách và theo dõi đơn hàng của bạn.',
+    home: '/',
+    heroTitle: 'Đọc sách hay, mua sắm an toàn.',
+    features: [
+      { icon: 'menu_book', text: 'Hàng nghìn đầu sách, giao tận nơi' },
+      { icon: 'qr_code_2', text: 'Thanh toán COD hoặc chuyển khoản VietQR' },
+      { icon: 'verified', text: 'Hóa đơn điện tử xác thực bằng Blockchain' },
+    ],
+  },
+  admin: {
+    title: 'Đăng nhập quản trị',
+    subtitle: 'Chỉ dành cho nhân viên (ADMIN / STAFF). Phiên này tách riêng với tài khoản khách hàng.',
+    home: '/admin',
+    heroTitle: 'Quản lý nhà sách gọn gàng, an toàn.',
+    features: FEATURES,
+  },
+};
+
+/**
+ * Giai đoạn 7A: 2 trang đăng nhập riêng trên cùng 1 web, mỗi trang 1 phiên riêng.
+ * - area="shop"  (/login)       : chỉ khách hàng; nhân viên được chỉ sang /admin/login (lỗi 1036)
+ * - area="admin" (/admin/login) : chỉ nhân viên; khách bị từ chối (lỗi 1035)
+ * Sau khi đăng nhập: quay lại trang đang xem dở (from), không có thì về trang chủ của khu.
+ */
+export default function LoginPage({ area = 'shop' }) {
+  const copy = COPY[area];
   const { status, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -21,8 +49,8 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const redirectTo = location.state?.from ?? '/admin/books';
-  if (status === 'authenticated') return <Navigate to={redirectTo} replace />;
+  const from = location.state?.from;
+  if (status === 'authenticated') return <Navigate to={from ?? copy.home} replace />;
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -30,9 +58,12 @@ export default function LoginPage() {
     setError('');
     try {
       await login(form.email.trim(), form.password);
-      navigate(redirectTo, { replace: true });
+      navigate(from ?? copy.home, { replace: true });
     } catch (err) {
-      setError(err.code === 1006 ? 'Email hoặc mật khẩu không đúng' : errorMessage(err));
+      if (err.code === 1006) setError('Email hoặc mật khẩu không đúng');
+      else if (err.code === 1036) setError('STAFF');
+      else if (err.code === 1035) setError('Tài khoản này không có quyền vào khu quản trị.');
+      else setError(errorMessage(err));
     } finally {
       setSubmitting(false);
     }
@@ -53,9 +84,15 @@ export default function LoginPage() {
           <span className="text-lg font-bold">PP Bookstore</span>
         </div>
         <div className="relative max-w-md">
-          <h2 className="text-4xl leading-tight font-bold">Quản lý nhà sách gọn gàng, an toàn.</h2>
+          {area === 'admin' ? (
+            <span className="mb-4 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold ring-1 ring-white/25">
+              <MaterialIcon className="text-[16px]">admin_panel_settings</MaterialIcon>
+              Khu quản trị
+            </span>
+          ) : null}
+          <h2 className="text-4xl leading-tight font-bold">{copy.heroTitle}</h2>
           <ul className="mt-8 space-y-4">
-            {FEATURES.map((f) => (
+            {copy.features.map((f) => (
               <li key={f.icon} className="flex items-center gap-3 text-blue-50">
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-white/10">
                   <MaterialIcon className="text-[20px]">{f.icon}</MaterialIcon>
@@ -71,8 +108,8 @@ export default function LoginPage() {
       {/* Form đăng nhập */}
       <div className="flex items-center justify-center p-12">
         <form onSubmit={handleSubmit} className="w-full max-w-sm">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Chào mừng trở lại</h1>
-          <p className="mt-1 mb-8 text-sm text-slate-500">Đăng nhập để vào trang quản trị.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{copy.title}</h1>
+          <p className="mt-1 mb-8 text-sm text-slate-500">{copy.subtitle}</p>
 
           <label className="mb-4 block">
             <span className={labelClass}>Email</span>
@@ -96,13 +133,40 @@ export default function LoginPage() {
           {error ? (
             <p role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">
               <MaterialIcon className="text-[18px]">error</MaterialIcon>
-              {error}
+              {error === 'STAFF' ? (
+                <span>
+                  Tài khoản nhân viên không mua hàng ở cửa hàng.{' '}
+                  <Link to="/admin/login" className="font-semibold underline">
+                    Đăng nhập quản trị
+                  </Link>
+                </span>
+              ) : (
+                error
+              )}
             </p>
           ) : null}
 
           <Button type="submit" variant="primary" icon="login" disabled={submitting} className="w-full">
             {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
           </Button>
+          {area === 'admin' ? (
+            <p className="mt-5 text-center text-sm text-slate-500">
+              <Link to="/" className="hover:text-blue-600">
+                Về cửa hàng
+              </Link>
+            </p>
+          ) : (
+            <p className="mt-5 text-center text-sm text-slate-500">
+              Chưa có tài khoản?{' '}
+              <Link to="/register" className="font-semibold text-blue-600 hover:underline">
+                Đăng ký
+              </Link>
+              {' · '}
+              <Link to="/" className="hover:text-blue-600">
+                Về cửa hàng
+              </Link>
+            </p>
+          )}
         </form>
       </div>
     </div>

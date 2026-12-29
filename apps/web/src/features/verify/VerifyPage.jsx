@@ -332,7 +332,7 @@ export default function VerifyPage() {
               <p className="text-xs text-slate-500">Xác thực hóa đơn điện tử trên Blockchain</p>
             </div>
           </div>
-          <Link to="/login" className="text-sm font-medium text-slate-500 hover:text-slate-800">
+          <Link to="/admin/login" className="text-sm font-medium text-slate-500 hover:text-slate-800">
             Đăng nhập quản trị
           </Link>
         </div>

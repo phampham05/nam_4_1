@@ -8,7 +8,7 @@ import { useAuth } from './AuthContext.jsx';
  * Lưu ý: đây chỉ để trải nghiệm người dùng tốt hơn. Bảo mật thật nằm ở backend
  * (mọi API quản trị đều kiểm tra token + quyền).
  */
-export default function RequireAuth({ permission, children }) {
+export default function RequireAuth({ permission, loginPath = '/login', children }) {
   // permission: 1 quyền (chuỗi) hoặc danh sách quyền -> chỉ cần có 1 trong số đó
   const { status, hasPermission, logout } = useAuth();
   const location = useLocation();
@@ -23,7 +23,7 @@ export default function RequireAuth({ permission, children }) {
   }
 
   if (status !== 'authenticated') {
-    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+    return <Navigate to={loginPath} replace state={{ from: location.pathname + location.search }} />;
   }
 
   const required = permission ? [].concat(permission) : [];
@@ -36,7 +36,9 @@ export default function RequireAuth({ permission, children }) {
         <h1 className="text-2xl font-bold text-slate-900">Không có quyền truy cập</h1>
         <p className="max-w-sm text-sm text-slate-500">Tài khoản của bạn không có quyền vào trang quản trị này. Hãy liên hệ quản trị viên nếu cần cấp quyền.</p>
         {/* Phải đăng xuất trước, nếu không trang đăng nhập sẽ tự chuyển ngược lại đây */}
-        <Button variant="primary" onClick={logout}>Đăng xuất và về trang đăng nhập</Button>
+        <Button variant="primary" onClick={logout}>
+          Đăng xuất và về trang đăng nhập
+        </Button>
       </div>
     );
   }

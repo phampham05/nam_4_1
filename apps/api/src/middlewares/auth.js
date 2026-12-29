@@ -58,6 +58,16 @@ export function authorize(...required) {
   };
 }
 
+/**
+ * Chỉ KHÁCH HÀNG được mua hàng (thêm giỏ, đặt đơn). Tài khoản nhân viên (ADMIN / STAFF) bị chặn
+ * -> tách bạch vai trò, nhân viên không tự tạo đơn cho mình (Giai đoạn 7A).
+ */
+export function customerOnly(req, res, next) {
+  const roles = req.auth?.roles ?? [];
+  if (roles.includes(Role.ADMIN) || roles.includes(Role.STAFF)) throw new AppError('STAFF_CANNOT_PURCHASE');
+  next();
+}
+
 /** Lấy req.auth trong route đã qua authenticate */
 export function currentAuth(req) {
   if (!req.auth) throw new AppError('UNAUTHENTICATED');

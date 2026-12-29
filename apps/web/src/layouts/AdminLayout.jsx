@@ -171,7 +171,7 @@ export default function AdminLayout() {
 
   const handleLogout = async () => {
     await logout();
-    navigate('/login', { replace: true });
+    navigate('/admin/login', { replace: true });
   };
 
   // Tìm nhanh ở thanh trên cùng -> mở trang Sách / Đơn hàng với từ khóa

@@ -62,10 +62,10 @@ export async function grantRole(email, role) {
 }
 
 /** Lấy chuỗi "np_refresh=..." từ header Set-Cookie của response */
-export function getRefreshCookie(res) {
+export function getRefreshCookie(res, name = 'np_refresh') {
   const raw = res.headers['set-cookie'];
   const cookies = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
-  const found = cookies.find((c) => c.startsWith('np_refresh=') && !c.startsWith('np_refresh=;'));
+  const found = cookies.find((c) => c.startsWith(`${name}=`) && !c.startsWith(`${name}=;`));
   return found?.split(';')[0];
 }
 

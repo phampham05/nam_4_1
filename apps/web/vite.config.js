@@ -49,7 +49,8 @@ const proxy = {
     target: API_TARGET,
     changeOrigin: true,
     rewrite: (path) => path.replace(/^\/api/, ''),
-    cookiePathRewrite: { '/auth': '/api/auth' },
+    // 2 phiên: khách (np_refresh, path /auth) và quản trị (np_admin_refresh, path /auth/admin)
+    cookiePathRewrite: { '/auth': '/api/auth', '/auth/admin': '/api/auth/admin' },
   },
 };
 

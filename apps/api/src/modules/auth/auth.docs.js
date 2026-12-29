@@ -23,11 +23,44 @@ export const authDocs = {
     post: {
       tags,
       summary: 'Đăng nhập: trả access token, đặt refresh token vào cookie httpOnly',
+      description:
+        'Phiên KHÁCH HÀNG (cookie np_refresh). Web cửa hàng gửi thêm area = "shop" để chặn tài khoản nhân viên (1036). ' +
+        'Bỏ trống area (Swagger) -> đăng nhập được mọi tài khoản như trước.',
       requestBody: jsonBody(
-        { email: { type: 'string', example: 'a@gmail.com' }, password: { type: 'string', example: '123456' } },
+        {
+          email: { type: 'string', example: 'a@gmail.com' },
+          password: { type: 'string', example: '123456' },
+          area: { type: 'string', enum: ['shop'], description: 'Không bắt buộc' },
+        },
         ['email', 'password'],
       ),
-      responses: stdResponses({ 401: 'Sai email hoặc mật khẩu (1006)', 403: 'Tài khoản bị khóa (1022)' }),
+      responses: stdResponses({ 401: 'Sai email hoặc mật khẩu (1006)', 403: 'Tài khoản bị khóa (1022) / nhân viên đăng nhập trang khách (1036)' }),
+    },
+  },
+  '/auth/admin/token': {
+    post: {
+      tags,
+      summary: 'Đăng nhập KHU QUẢN TRỊ (chỉ ADMIN / STAFF) - phiên riêng, cookie np_admin_refresh (path /auth/admin)',
+      requestBody: jsonBody(
+        { email: { type: 'string', example: 'admin@admin.com' }, password: { type: 'string', example: '12345678' } },
+        ['email', 'password'],
+      ),
+      responses: stdResponses({ 401: 'Sai email hoặc mật khẩu (1006)', 403: 'Tài khoản bị khóa (1022) / không phải nhân viên (1035)' }),
+    },
+  },
+  '/auth/admin/refresh': {
+    post: {
+      tags,
+      summary: 'Gia hạn phiên quản trị bằng cookie np_admin_refresh (xoay vòng; bị gỡ quyền nhân viên -> 1035)',
+      responses: stdResponses({ 401: 'Refresh token không hợp lệ / đã dùng / hết hạn', 403: 'Không còn là nhân viên (1035)' }),
+    },
+  },
+  '/auth/admin/logout': {
+    post: {
+      tags,
+      summary: 'Đăng xuất khu quản trị (không ảnh hưởng phiên khách hàng trên cùng trình duyệt)',
+      security: secured,
+      responses: stdResponses(),
     },
   },
   '/auth/refresh': {

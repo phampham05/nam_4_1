@@ -19,6 +19,27 @@ let accessToken = null;
 let refreshPromise = null;
 let onSessionExpired = null;
 
+/**
+ * Khu đăng nhập của tab hiện tại (Giai đoạn 7A): 'shop' (khách) hoặc 'admin' (quản trị).
+ * Mỗi khu có cookie refresh riêng -> tab khách và tab quản trị đăng nhập cùng lúc được.
+ */
+let authArea = 'shop';
+const AUTH_PATHS = {
+  shop: { token: '/auth/token', refresh: '/auth/refresh', logout: '/auth/logout' },
+  admin: { token: '/auth/admin/token', refresh: '/auth/admin/refresh', logout: '/auth/admin/logout' },
+};
+export const getAuthArea = () => authArea;
+export const authPaths = () => AUTH_PATHS[authArea];
+/** Đổi khu: token của khu cũ bị bỏ (mỗi khu tự gia hạn bằng cookie của mình) */
+export const setAuthArea = (area) => {
+  const next = area === 'admin' ? 'admin' : 'shop';
+  if (next !== authArea) {
+    authArea = next;
+    accessToken = null;
+    refreshPromise = null;
+  }
+};
+
 export const getAccessToken = () => accessToken;
 export const setAccessToken = (token) => {
   accessToken = token || null;
@@ -44,18 +65,22 @@ async function readJson(response) {
  */
 export function refreshAccessToken() {
   if (!refreshPromise) {
-    refreshPromise = fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
+    const area = authArea;
+    const promise = fetch(`${API_BASE}${AUTH_PATHS[area].refresh}`, { method: 'POST', credentials: 'include' })
       .then(async (response) => {
         const data = await readJson(response);
         if (!response.ok || data?.code !== 1000 || !data?.result?.token) {
           throw new ApiError(data?.message ?? 'Unauthenticated', { status: response.status, code: data?.code ?? 1006 });
         }
+        // Tab đã chuyển sang khu khác trong lúc chờ -> bỏ token của khu cũ
+        if (area !== authArea) throw new ApiError('Unauthenticated', { status: 401, code: 1006 });
         accessToken = data.result.token;
         return accessToken;
       })
       .finally(() => {
-        refreshPromise = null;
+        if (refreshPromise === promise) refreshPromise = null;
       });
+    refreshPromise = promise;
   }
   return refreshPromise;
 }

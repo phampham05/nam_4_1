@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { ok } from '../../common/api-response.js';
 import { Permission, Role } from '../../common/permissions.js';
-import { authenticate, authorize, currentAuth } from '../../middlewares/auth.js';
+import { authenticate, authorize, currentAuth, customerOnly } from '../../middlewares/auth.js';
 import { validateBody } from '../../middlewares/validate.js';
 import { revokeInvoiceSchema } from '../invoices/invoice.schemas.js';
 import { adminOrderQuerySchema, createOrderSchema, orderIdSchema, updateStatusSchema } from './order.schemas.js';
@@ -71,7 +71,7 @@ orderRouter.post('/admin/:id/blockchain/revoke', canRevokeInvoices, validateBody
 
 // ===== Khách hàng: chỉ thao tác trên đơn CỦA CHÍNH MÌNH =====
 
-orderRouter.post('/', validateBody(createOrderSchema), async (req, res) => {
+orderRouter.post('/', customerOnly, validateBody(createOrderSchema), async (req, res) => {
   res.json(ok(await orderService.createOrder(currentAuth(req).userId, req.body)));
 });
 
