@@ -11,6 +11,7 @@ export const Permission = Object.freeze({
   ROLE_MANAGE: 'ROLE_MANAGE',
   SETTINGS_MANAGE: 'SETTINGS_MANAGE',
   DASHBOARD_VIEW: 'DASHBOARD_VIEW',
+  INVOICE_REVOKE: 'INVOICE_REVOKE', // migration 008: chỉ ADMIN (least privilege)
 });
 
 export const Role = Object.freeze({

@@ -150,8 +150,10 @@ export default function BlockchainPanel({ order }) {
             </Badge>
           ) : null}
           {invoice ? (
+            // Link tương đối: mở đúng trang xác thực của web đang chạy (dev 5173 hay bản build 4173).
+            // (Mã QR in trên PDF thì dùng PUBLIC_VERIFY_URL cố định lúc chốt hóa đơn.)
             <a
-              href={invoice.verifyUrl}
+              href={`/verify/${invoice.orderCode}`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"

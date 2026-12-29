@@ -10,7 +10,7 @@ export function ageInYears(isoDate, today = new Date()) {
   return age;
 }
 
-// Quy tắc giữ nguyên bản Java: email >= 4 ký tự, mật khẩu >= 6 ký tự, tuổi >= 10
+// Quy tắc giữ nguyên bản Java: email >= 4 ký tự, tuổi >= 10. Mật khẩu: siết lại ở Giai đoạn 6 (xem passwordSchema)
 export const emailSchema = z
   .string()
   .trim()
@@ -19,11 +19,21 @@ export const emailSchema = z
   .max(255)
   .email('Email is invalid');
 
-// bcrypt chỉ dùng 72 byte đầu của mật khẩu -> giới hạn 72
-export const passwordSchema = z
-  .string()
-  .min(6, 'INVALID_PASSWORD:min=6')
-  .max(72, 'Password must be at most 72 characters');
+/**
+ * Chính sách mật khẩu MỚI (đăng ký, đổi mật khẩu, admin đặt lại) - Giai đoạn 6:
+ * tối thiểu 8 ký tự, có cả chữ và số. bcrypt chỉ dùng 72 byte đầu -> tối đa 72.
+ * Không áp cho đăng nhập: tài khoản cũ đặt mật khẩu theo quy tắc cũ vẫn đăng nhập bình thường.
+ */
+export const PASSWORD_MIN_LENGTH = 8;
+const passwordRules = (minMessage) =>
+  z
+    .string()
+    .min(PASSWORD_MIN_LENGTH, minMessage)
+    .max(72, 'Password must be at most 72 characters')
+    .regex(/\p{L}/u, 'Password must contain at least one letter')
+    .regex(/\d/, 'Password must contain at least one digit');
+
+export const passwordSchema = passwordRules(`INVALID_PASSWORD:min=${PASSWORD_MIN_LENGTH}`);
 
 const optionalText = (max) => z.string().trim().max(max).nullish();
 
@@ -81,9 +91,6 @@ export const updateStatusSchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string({ message: 'INVALID_CURRENT_PASSWORD' }).min(1, 'INVALID_CURRENT_PASSWORD'),
-  newPassword: z
-    .string({ message: 'INVALID_NEW_PASSWORD' })
-    .min(6, 'INVALID_NEW_PASSWORD')
-    .max(72, 'Password must be at most 72 characters'),
+  newPassword: passwordRules('INVALID_NEW_PASSWORD'),
 });
 

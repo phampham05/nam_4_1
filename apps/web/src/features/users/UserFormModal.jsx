@@ -115,13 +115,14 @@ export default function UserFormModal({ user, isSelf, roles, onClose, onSaved })
           <input
             className={inputClass}
             type="password"
-            minLength={6}
+            minLength={8}
             maxLength={72}
             required={!isEdit}
             autoComplete="new-password"
             value={form.password}
             onChange={update('password')}
           />
+          <span className="mt-1 block text-xs text-slate-500">Tối thiểu 8 ký tự, gồm cả chữ và số.</span>
           {isEdit && form.password ? <span className="mt-1 block text-xs text-amber-600">Đổi mật khẩu sẽ đăng xuất tài khoản này khỏi mọi thiết bị.</span> : null}
         </label>
         {error ? (

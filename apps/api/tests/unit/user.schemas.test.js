@@ -12,7 +12,7 @@ describe('Validation đăng ký (unit)', () => {
   it('Dữ liệu hợp lệ -> email được chuẩn hóa chữ thường, field lạ bị loại bỏ', () => {
     const data = registerSchema.parse({
       email: '  KHACH@Example.COM ',
-      password: '123456',
+      password: 'Secret123',
       fullName: 'Khách',
       roles: ['ADMIN'],
       status: 'DISABLED',
@@ -22,20 +22,26 @@ describe('Validation đăng ký (unit)', () => {
     expect(data).not.toHaveProperty('status');
   });
 
-  it('Mật khẩu < 6 ký tự -> 1004 (giữ thông điệp của bản Java)', () => {
-    expect(errorOf({ email: 'abcd@x.vn', password: '123' })).toEqual({
+  it('Mật khẩu mới < 8 ký tự -> 1004', () => {
+    expect(errorOf({ email: 'abcd@x.vn', password: 'Ab12345' })).toEqual({
       code: 1004,
-      message: 'Password must be at least 6 characters',
+      message: 'Password must be at least 8 characters',
     });
   });
 
+  it('Mật khẩu mới phải có cả chữ và số (chặn mật khẩu dễ đoán như 12345678, password)', () => {
+    expect(errorOf({ email: 'abcd@x.vn', password: '12345678' })).toEqual({ code: 1001, message: 'Password must contain at least one letter' });
+    expect(errorOf({ email: 'abcd@x.vn', password: 'password' })).toEqual({ code: 1001, message: 'Password must contain at least one digit' });
+    expect(registerSchema.safeParse({ email: 'abcd@x.vn', password: 'Mậtkhẩu2026' }).success).toBe(true);
+  });
+
   it('Email < 4 ký tự -> 1003', () => {
-    expect(errorOf({ email: 'a@b', password: '123456' }).code).toBe(1003);
+    expect(errorOf({ email: 'a@b', password: 'Secret123' }).code).toBe(1003);
   });
 
   it('Dưới 10 tuổi -> 1008', () => {
     const lastYear = `${new Date().getFullYear() - 1}-01-01`;
-    expect(errorOf({ email: 'abcd@x.vn', password: '123456', dob: lastYear })).toEqual({
+    expect(errorOf({ email: 'abcd@x.vn', password: 'Secret123', dob: lastYear })).toEqual({
       code: 1008,
       message: 'Your age must be at least 10',
     });

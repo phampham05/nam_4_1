@@ -74,6 +74,7 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
   const shipping = { phone: '0987654321', address: '45 Lý Thường Kiệt, Hoàn Kiếm, Hà Nội' };
   const userEmail = uniqueEmail('invoice_user');
   let staffToken = '';
+  let adminToken = '';
   let userToken = '';
 
   const binary = (res, callback) => {
@@ -116,6 +117,7 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
   beforeAll(async () => {
     setChainClientForTest(chain);
     staffToken = await login(uniqueEmail('invoice_staff'), 'STAFF');
+    adminToken = await login(uniqueEmail('invoice_admin'), 'ADMIN');
     userToken = await login(userEmail);
   });
 
@@ -144,7 +146,8 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
     expect(invoice).toMatchObject({ status: 'ISSUED', orderCode: order.orderCode, totalAmount: 128000, lastError: null });
     expect(invoice.txHash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(invoice.verifyUrl).toMatch(new RegExp(`/verify/${order.orderCode}$`));
-    expect(canRevoke).toBe(true);
+    expect(canRevoke).toBe(false); // STAFF không có quyền thu hồi (least privilege)
+    expect((await request(app).get(`/orders/admin/${order.orderId}/blockchain`).set(auth(adminToken)).expect(200)).body.result.canRevoke).toBe(true);
     expect(info).toMatchObject({ configured: true, chainId: 31337 });
 
     // File khách + admin tải về = đúng bản chốt (giống nhau từng byte, khớp mã băm trên chain)
@@ -194,18 +197,19 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
     expect((await request(app).get(`/invoices/verify/${order.orderCode}`).expect(200)).headers['cache-control']).toBe('no-store');
   });
 
-  it('Thu hồi: ghi thêm giao dịch thu hồi, đơn vẫn Hoàn thành, tra cứu thấy REVOKED + lý do', async () => {
+  it('Thu hồi: CHỈ ADMIN; ghi thêm giao dịch thu hồi, đơn vẫn Hoàn thành, tra cứu thấy REVOKED + lý do', async () => {
     const order = await placeOrder();
     await completeOrder(order.orderId);
     const hash = sha256(await downloadPdf(order.orderId));
     const revokeUrl = `/orders/admin/${order.orderId}/blockchain/revoke`;
 
-    // Lý do bắt buộc, tối đa 200 byte; khách hàng không có quyền
-    expect((await request(app).post(revokeUrl).set(auth(staffToken)).send({}).expect(400)).body.code).toBe(1001);
-    expect((await request(app).post(revokeUrl).set(auth(staffToken)).send({ reason: 'ữ'.repeat(70) }).expect(400)).body.code).toBe(1001);
+    // Khách hàng và STAFF đều bị chặn (least privilege); lý do bắt buộc, tối đa 200 byte
     await request(app).post(revokeUrl).set(auth(userToken)).send({ reason: 'Tự thu hồi' }).expect(403);
+    expect((await request(app).post(revokeUrl).set(auth(staffToken)).send({ reason: 'Nhân viên thu hồi' }).expect(403)).body.code).toBe(1007);
+    expect((await request(app).post(revokeUrl).set(auth(adminToken)).send({}).expect(400)).body.code).toBe(1001);
+    expect((await request(app).post(revokeUrl).set(auth(adminToken)).send({ reason: 'ữ'.repeat(70) }).expect(400)).body.code).toBe(1001);
 
-    const result = (await request(app).post(revokeUrl).set(auth(staffToken)).send({ reason: 'Khách trả hàng, đã hoàn tiền' }).expect(200)).body.result;
+    const result = (await request(app).post(revokeUrl).set(auth(adminToken)).send({ reason: 'Khách trả hàng, đã hoàn tiền' }).expect(200)).body.result;
     expect(result.invoice).toMatchObject({ status: 'REVOKED', revokeReason: 'Khách trả hàng, đã hoàn tiền' });
     expect(result.invoice.revokeTxHash).toMatch(/^0x/);
     expect(result.canRevoke).toBe(false);
@@ -217,7 +221,7 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
     expect(verified).toMatchObject({ status: 'REVOKED', revokeReason: 'Khách trả hàng, đã hoàn tiền' });
     expect(verified.revokedAt).toBeTruthy();
 
-    expect((await request(app).post(revokeUrl).set(auth(staffToken)).send({ reason: 'Lần hai' }).expect(400)).body.code).toBe(1463);
+    expect((await request(app).post(revokeUrl).set(auth(adminToken)).send({ reason: 'Lần hai' }).expect(400)).body.code).toBe(1463);
   });
 
   it('Chain tắt: đơn vẫn hoàn thành bình thường, hóa đơn chờ ghi (PENDING) -> bật chain lên rồi Thử lại', async () => {
@@ -230,7 +234,7 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
     expect(pending.invoice.lastError).toContain('1502');
     expect(pending).toMatchObject({ canRetry: true, canRevoke: false });
     // Chưa ghi lên chain thì không thu hồi được
-    expect((await request(app).post(`/orders/admin/${order.orderId}/blockchain/revoke`).set(auth(staffToken)).send({ reason: 'Thử' }).expect(400)).body.code).toBe(1462);
+    expect((await request(app).post(`/orders/admin/${order.orderId}/blockchain/revoke`).set(auth(adminToken)).send({ reason: 'Thử' }).expect(400)).body.code).toBe(1462);
 
     chain.setDown(false);
     expect((await request(app).get(`/invoices/verify/${order.orderCode}`).expect(200)).body.result.status).toBe('PENDING');
@@ -254,10 +258,10 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
     chain.invoices.delete(orderKeyOf(order.orderCode));
 
     expect(await blockchainOf(order.orderId)).toMatchObject({ invoice: null, canIssue: true });
-    expect((await request(app).post(`/orders/admin/${order.orderId}/blockchain/revoke`).set(auth(staffToken)).send({ reason: 'Thử' }).expect(404)).body.code).toBe(1460);
+    expect((await request(app).post(`/orders/admin/${order.orderId}/blockchain/revoke`).set(auth(adminToken)).send({ reason: 'Thử' }).expect(404)).body.code).toBe(1460);
 
     const issued = (await request(app).post(`/orders/admin/${order.orderId}/blockchain/issue`).set(auth(staffToken)).expect(200)).body.result;
-    expect(issued).toMatchObject({ canIssue: false, canRevoke: true });
+    expect(issued).toMatchObject({ canIssue: false, canRevoke: false }); // STAFF bấm phát hành, không có quyền thu hồi
     expect(issued.invoice.status).toBe('ISSUED');
     expect(sha256(await downloadPdf(order.orderId))).toBe(issued.invoice.pdfSha256);
   });

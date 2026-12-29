@@ -40,7 +40,7 @@ describe('Khối Blockchain trong chi tiết đơn (admin)', () => {
     renderPanel();
 
     expect(await screen.findByText('Đã ghi lên blockchain')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Trang xác thực/ })).toHaveAttribute('href', 'http://localhost:5173/verify/DH-B9688D6A');
+    expect(screen.getByRole('link', { name: /Trang xác thực/ })).toHaveAttribute('href', '/verify/DH-B9688D6A');
 
     fireEvent.click(screen.getByRole('button', { name: 'Thu hồi hóa đơn' }));
     const dialog = screen.getByRole('dialog', { name: 'Thu hồi hóa đơn' });

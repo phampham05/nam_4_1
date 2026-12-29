@@ -20,3 +20,6 @@ apps/api/uploads/
 apps/chain/artifacts/
 apps/chain/cache/
 apps/chain/deployments/
+
+# Mã chạy Tesseract tự host, chép từ node_modules bởi apps/web/scripts/copy-tesseract.mjs
+apps/web/public/tesseract/

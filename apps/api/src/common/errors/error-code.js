@@ -28,7 +28,7 @@ export const ErrorCode = Object.freeze({
   BOOTSTRAP_CONFIG_MISSING: { code: 1021, message: 'Admin bootstrap configuration is missing', status: 500 },
   ACCOUNT_DISABLED: { code: 1022, message: 'Account is disabled', status: 403 },
   INVALID_CURRENT_PASSWORD: { code: 1023, message: 'Current password is invalid', status: 400 },
-  INVALID_NEW_PASSWORD: { code: 1024, message: 'New password must be at least 6 characters', status: 400 },
+  INVALID_NEW_PASSWORD: { code: 1024, message: 'New password must be at least 8 characters', status: 400 },
   INVALID_USER_STATUS: { code: 1025, message: 'User status is invalid', status: 400 },
   CLOUDINARY_NOT_CONFIGURED: { code: 1026, message: 'Cloudinary is not configured', status: 500 },
   CLOUDINARY_UPLOAD_FAILED: { code: 1027, message: 'Cloudinary upload failed', status: 400 },

@@ -370,18 +370,22 @@ export async function getInvoicePdf(orderId, { userId } = {}) {
 
 // ===================== Hóa đơn điện tử trên blockchain (admin) =====================
 
-/** Trạng thái blockchain của 1 đơn + các thao tác được phép */
-export async function getOrderBlockchain(orderId) {
+/**
+ * Trạng thái blockchain của 1 đơn + các thao tác được phép.
+ * canRevoke = người đang xem có quyền thu hồi (INVOICE_REVOKE) hay không -> ẩn nút với STAFF.
+ */
+export async function getOrderBlockchain(orderId, { canRevoke = true } = {}) {
   const order = await orderRepo.findOrder(pool, orderId);
   if (!order) throw new AppError('ORDER_NOT_FOUND');
-  return toAdminBlockchainView(await findInvoice(pool, orderId), order.status);
+  const view = toAdminBlockchainView(await findInvoice(pool, orderId), order.status);
+  return { ...view, canRevoke: view.canRevoke && canRevoke };
 }
 
 /**
  * "Phát hành lên chain" (đơn hoàn thành trước khi có tính năng này -> tạo bản chốt rồi ghi)
  * và "Thử lại" (hóa đơn đang PENDING do lần trước chain tắt). Đã ghi rồi -> không làm gì thêm.
  */
-export async function issueOrderInvoice(orderId) {
+export async function issueOrderInvoice(orderId, options) {
   await withTransaction(async (conn) => {
     const order = await orderRepo.findOrder(conn, orderId, { forUpdate: true });
     if (!order) throw new AppError('ORDER_NOT_FOUND');
@@ -389,7 +393,7 @@ export async function issueOrderInvoice(orderId) {
     if (!(await findInvoice(conn, orderId))) await freezeInvoice(conn, await loadOrderView(conn, orderId));
   });
   await publishInvoice(orderId);
-  return getOrderBlockchain(orderId);
+  return getOrderBlockchain(orderId, options);
 }
 
 /** Thu hồi hóa đơn (trả hàng / hoàn tiền): ghi thêm giao dịch thu hồi lên chain, đơn giữ nguyên trạng thái */

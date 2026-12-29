@@ -62,7 +62,9 @@ export const invoiceDocs = {
     post: {
       tags: adminTags,
       summary: 'Thu hồi hóa đơn (trả hàng / hoàn tiền) - ghi thêm giao dịch thu hồi, KHÔNG đổi trạng thái đơn',
-      description: 'Lý do được ghi CÔNG KHAI lên blockchain: không ghi tên, SĐT, địa chỉ của khách. Tối đa 200 byte.',
+      description:
+        'CHỈ ADMIN (quyền INVOICE_REVOKE - least privilege, STAFF bị 403). ' +
+        'Lý do được ghi CÔNG KHAI lên blockchain: không ghi tên, SĐT, địa chỉ của khách. Tối đa 200 byte.',
       security: secured,
       parameters: [id],
       requestBody: jsonBody({ reason: { type: 'string', example: 'Khách trả hàng, đã hoàn tiền' } }, ['reason']),

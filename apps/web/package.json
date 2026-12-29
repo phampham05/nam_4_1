@@ -5,7 +5,10 @@
   "description": "Giao diện website bán sách PP - React (JSX) + Vite",
   "type": "module",
   "scripts": {
+    "postinstall": "node scripts/copy-tesseract.mjs",
+    "predev": "node scripts/copy-tesseract.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/copy-tesseract.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run"

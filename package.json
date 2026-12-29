@@ -17,6 +17,7 @@
         "db:migrate": "npm --prefix apps/api run db:migrate",
         "dev:web": "npm --prefix apps/web run dev",
         "test:web": "npm --prefix apps/web test",
+        "preview:web": "npm --prefix apps/web run build && npm --prefix apps/web run preview",
         "chain:up": "docker compose up -d chain",
         "chain:stop": "docker compose stop chain",
         "chain:logs": "docker compose logs -f chain",

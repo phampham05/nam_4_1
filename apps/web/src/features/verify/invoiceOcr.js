@@ -1,7 +1,8 @@
 /**
  * AI nhận dạng chữ (OCR) bằng Tesseract.js: đọc mã đơn + tổng tiền từ ẢNH CHỤP hóa đơn.
  * - Chạy ngay trong trình duyệt (WebAssembly), ảnh không gửi lên server.
- * - Lần đầu trình duyệt tải mô hình tiếng Việt (vài MB) từ CDN của Tesseract, các lần sau dùng bộ nhớ đệm.
+ * - Mã chạy (worker + lõi WebAssembly) được TỰ HOST ở /tesseract (scripts/copy-tesseract.mjs), không tải từ CDN.
+ *   Chỉ mô hình tiếng Việt (dữ liệu) tải từ cdn.jsdelivr.net lần đầu, các lần sau dùng bộ nhớ đệm.
  * - OCR có thể đọc sai -> người dùng xem lại / sửa kết quả trước khi đối chiếu.
  */
 
@@ -60,6 +61,9 @@ export function parseInvoiceText(text) {
 export async function recognizeInvoiceImage(file, onProgress = () => {}) {
   const { createWorker } = await import('tesseract.js');
   const worker = await createWorker('vie', 1, {
+    workerPath: '/tesseract/worker.min.js',
+    corePath: '/tesseract/core', // thư mục: Tesseract tự chọn bản lõi hợp với trình duyệt (SIMD / LSTM)
+    workerBlobURL: false, // tạo worker trực tiếp từ file cùng origin -> hợp với CSP worker-src 'self'
     logger: (message) => {
       if (message.status === 'recognizing text') onProgress(message.progress);
     },
