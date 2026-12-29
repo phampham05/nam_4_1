@@ -4,6 +4,7 @@ import RequireAuth from './auth/RequireAuth.jsx';
 import BooksPage from './features/books/BooksPage.jsx';
 import TrashPage from './features/books/TrashPage.jsx';
 import OrdersPage from './features/orders/OrdersPage.jsx';
+import BankTransactionsPage from './features/payments/BankTransactionsPage.jsx';
 import DashboardPage from './features/dashboard/DashboardPage.jsx';
 import ReviewsPage from './features/reviews/ReviewsPage.jsx';
 import SettingsPage from './features/settings/SettingsPage.jsx';
@@ -82,6 +83,7 @@ export default function App() {
           <Route path="books" element={guard('BOOK_MANAGE', <BooksPage />)} />
           <Route path="books/trash" element={guard('BOOK_MANAGE', <TrashPage />)} />
           <Route path="orders" element={guard('ORDER_MANAGE', <OrdersPage />)} />
+          <Route path="payments" element={guard('ORDER_MANAGE', <BankTransactionsPage />)} />
         </Route>
       </Route>
 

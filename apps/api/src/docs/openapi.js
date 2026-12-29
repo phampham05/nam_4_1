@@ -4,6 +4,7 @@ import { cartDocs } from '../modules/cart/cart.docs.js';
 import { healthDocs } from '../modules/health/health.routes.js';
 import { invoiceDocs } from '../modules/invoices/invoice.docs.js';
 import { orderDocs } from '../modules/orders/order.docs.js';
+import { paymentDocs } from '../modules/payments/payment.docs.js';
 import { reviewDocs } from '../modules/reviews/review.docs.js';
 import { settingsDocs } from '../modules/settings/settings.docs.js';
 import { dashboardDocs } from '../modules/dashboard/dashboard.docs.js';
@@ -38,6 +39,7 @@ export const openApiSpec = {
     ...bookDocs,
     ...cartDocs,
     ...orderDocs,
+    ...paymentDocs,
     ...invoiceDocs,
     ...reviewDocs,
     ...settingsDocs,

@@ -14,6 +14,7 @@ import { dashboardRouter } from './modules/dashboard/dashboard.routes.js';
 import { healthRouter } from './modules/health/health.routes.js';
 import { invoiceRouter } from './modules/invoices/invoice.routes.js';
 import { orderRouter } from './modules/orders/order.routes.js';
+import { paymentRouter } from './modules/payments/payment.routes.js';
 import { bookReviewRouter, reviewAdminRouter } from './modules/reviews/review.routes.js';
 import { permissionRouter, roleRouter } from './modules/roles/role.routes.js';
 import { settingsRouter } from './modules/settings/settings.routes.js';
@@ -41,8 +42,16 @@ export function createApp() {
     }),
   );
 
-  // Giới hạn kích thước body để chống gửi dữ liệu quá lớn
-  app.use(express.json({ limit: '1mb' }));
+  // Giới hạn kích thước body để chống gửi dữ liệu quá lớn.
+  // Webhook SePay: giữ lại body GỐC (req.rawBody) để kiểm tra chữ ký HMAC (ký trên đúng từng byte gửi tới).
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        if (req.originalUrl.startsWith('/payments/sepay/')) req.rawBody = Buffer.from(buf);
+      },
+    }),
+  );
   app.use(cookieParser());
 
   // ----- Routes -----
@@ -55,6 +64,7 @@ export function createApp() {
   app.use('/books', bookRouter);
   app.use('/cart', cartRouter);
   app.use('/orders', orderRouter);
+  app.use('/payments', paymentRouter); // webhook SePay + đối chiếu giao dịch (Giai đoạn 7B)
   app.use('/invoices', invoiceRouter); // xác thực hóa đơn công khai (blockchain)
   app.use('/reviews/admin', reviewAdminRouter);
   app.use('/ai', aiRouter);

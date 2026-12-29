@@ -28,6 +28,7 @@ import {
   PaymentStatus,
 } from './order.rules.js';
 import * as sessionRepo from './payment-session.repository.js';
+import { BankTxnResult, sameAmount } from '../payments/payment.rules.js';
 
 // ===================== Chuyển dữ liệu DB -> dữ liệu trả ra API =====================
 
@@ -321,6 +322,30 @@ export async function updateStatus(orderId, nextStatus) {
 }
 
 /**
+ * Ghi nhận đơn chuyển khoản ĐÃ NHẬN TIỀN (dùng chung cho admin bấm tay và webhook SePay):
+ * đơn đang chờ -> Đã thanh toán + Đã xác nhận; phiên thanh toán mới nhất -> SUCCEEDED (lưu nguồn xác nhận).
+ * Gọi trong transaction, đơn đã được khóa (SELECT ... FOR UPDATE).
+ */
+async function markBankTransferPaid(conn, order, providerTransactionId) {
+  const waiting = order.status === OrderStatus.PENDING || order.status === OrderStatus.PENDING_PAYMENT;
+  await orderRepo.updateOrder(conn, order.id, {
+    paymentStatus: PaymentStatus.PAID,
+    paymentReference: order.payment_reference || buildOrderCode(order.id),
+    markPaidNow: true,
+    ...(waiting ? { status: OrderStatus.CONFIRMED } : {}),
+  });
+
+  let session = await sessionRepo.findLatestSession(conn, order.id);
+  if (!session) {
+    await createBankTransferSession(conn, order);
+    session = await sessionRepo.findLatestSession(conn, order.id);
+  }
+  await sessionRepo.updateSessionStatus(conn, session.id, PaymentSessionStatus.SUCCEEDED, {
+    providerTransactionId: String(providerTransactionId).slice(0, 64),
+  });
+}
+
+/**
  * Admin xác nhận đã nhận tiền chuyển khoản (sau khi đối chiếu sao kê theo nội dung "DH-xxxx").
  * Lưu lại email người xác nhận vào phiên thanh toán để tra cứu sau này.
  */
@@ -333,25 +358,22 @@ export async function confirmBankTransfer(orderId, confirmedBy) {
     if (order.status === OrderStatus.CANCELLED || order.status === OrderStatus.COMPLETED) {
       throw new AppError('ORDER_STATUS_TRANSITION_NOT_ALLOWED');
     }
-
-    const waiting = order.status === OrderStatus.PENDING || order.status === OrderStatus.PENDING_PAYMENT;
-    await orderRepo.updateOrder(conn, orderId, {
-      paymentStatus: PaymentStatus.PAID,
-      paymentReference: order.payment_reference || buildOrderCode(order.id),
-      markPaidNow: true,
-      ...(waiting ? { status: OrderStatus.CONFIRMED } : {}),
-    });
-
-    let session = await sessionRepo.findLatestSession(conn, orderId);
-    if (!session) {
-      await createBankTransferSession(conn, order);
-      session = await sessionRepo.findLatestSession(conn, orderId);
-    }
-    await sessionRepo.updateSessionStatus(conn, session.id, PaymentSessionStatus.SUCCEEDED, {
-      providerTransactionId: `MANUAL:${confirmedBy}`.slice(0, 64),
-    });
+    await markBankTransferPaid(conn, order, `MANUAL:${confirmedBy}`);
   });
   return loadOrderView(pool, orderId);
+}
+
+/**
+ * Giai đoạn 7B: tiền chuyển khoản do SePay báo về (gọi từ module payments, trong transaction, đơn đã khóa).
+ * Chỉ tự xác nhận khi ĐỦ ĐÚNG số tiền và đơn còn chờ thanh toán; còn lại trả lý do để ghi vào bank_transaction
+ * cho admin xử lý tay (đơn giữ nguyên trạng thái).
+ */
+export async function applyBankTransferPayment(conn, order, { amount, providerTransactionId }) {
+  if (order.payment_status === PaymentStatus.PAID) return BankTxnResult.ALREADY_PAID;
+  if (order.status === OrderStatus.CANCELLED || order.status === OrderStatus.COMPLETED) return BankTxnResult.ORDER_CLOSED;
+  if (!sameAmount(order.total_price, amount)) return BankTxnResult.AMOUNT_MISMATCH;
+  await markBankTransferPaid(conn, order, providerTransactionId);
+  return BankTxnResult.MATCHED;
 }
 
 // ===================== Hóa đơn PDF =====================

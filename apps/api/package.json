@@ -10,7 +10,8 @@
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:all": "vitest run",
-    "db:migrate": "node src/db/migrate.js"
+    "db:migrate": "node src/db/migrate.js",
+    "sepay:simulate": "node scripts/sepay-simulate.js"
   },
   "engines": {
     "node": ">=20.19.0"

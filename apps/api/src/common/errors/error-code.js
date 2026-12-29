@@ -63,6 +63,10 @@ export const ErrorCode = Object.freeze({
   CHAIN_UNAVAILABLE: { code: 1502, message: 'Blockchain is not available', status: 503 },
   CHAIN_CONTRACT_MISSING: { code: 1503, message: 'Invoice contract was not found on the blockchain', status: 503 },
   CHAIN_NOT_OWNER: { code: 1504, message: 'Server wallet is not allowed to write invoices', status: 503 },
+  // ----- Webhook thanh toán SePay (Giai đoạn 7B) -----
+  SEPAY_NOT_CONFIGURED: { code: 1601, message: 'SePay webhook is not configured', status: 503 },
+  SEPAY_UNAUTHORIZED: { code: 1602, message: 'Invalid SePay webhook signature', status: 401 },
+  SEPAY_INVALID_PAYLOAD: { code: 1603, message: 'Invalid SePay webhook payload', status: 400 },
 });
 
 /** Kiểm tra một chuỗi có phải tên mã lỗi hợp lệ không, vd: 'BOOK_NOT_FOUND' */

@@ -23,7 +23,11 @@ const NAV_GROUPS = [
   },
   {
     label: 'Bán hàng',
-    items: [{ to: '/admin/orders', end: false, icon: 'receipt_long', label: 'Đơn hàng', permission: 'ORDER_MANAGE' }],
+    items: [
+      { to: '/admin/orders', end: false, icon: 'receipt_long', label: 'Đơn hàng', permission: 'ORDER_MANAGE' },
+      // Giai đoạn 7B: giao dịch SePay báo về qua webhook
+      { to: '/admin/payments', end: false, icon: 'account_balance', label: 'Giao dịch ngân hàng', permission: 'ORDER_MANAGE' },
+    ],
   },
   {
     label: 'Hệ thống',

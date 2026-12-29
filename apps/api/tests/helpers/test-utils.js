@@ -24,7 +24,10 @@ export async function cleanupTestOrders() {
     [emailPattern, titlePattern],
   );
   const ids = rows.map((r) => r.id);
+  // Giao dịch ngân hàng giả lập của test (7B): nội dung luôn chứa TEST_TXN_MARK
+  await pool.query('DELETE FROM bank_transaction WHERE content LIKE ?', [`%${TEST_TXN_MARK}%`]);
   if (ids.length > 0) {
+    await pool.query('DELETE FROM bank_transaction WHERE order_id IN (?)', [ids]);
     await pool.query('DELETE FROM invoice_blockchain WHERE order_id IN (?)', [ids]); // hóa đơn bản chốt (5B)
     await pool.query('DELETE FROM payment_session WHERE order_id IN (?)', [ids]);
     await pool.query('DELETE FROM order_items WHERE order_id IN (?)', [ids]);
@@ -76,6 +79,8 @@ export function getSetCookieHeader(res) {
 
 /** Mọi sách do test tạo ra đều có tiền tố này trong tên -> dễ dọn dẹp, không đụng sách thật */
 export const TEST_BOOK_PREFIX = '[IT-TEST]';
+/** Đánh dấu nội dung chuyển khoản do test tạo (Giai đoạn 7B) */
+export const TEST_TXN_MARK = 'ITTEST';
 
 /** Xóa HẲN (không phải xóa mềm) các sách do test tạo ra */
 export async function cleanupTestBooks() {

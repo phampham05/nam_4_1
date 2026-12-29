@@ -55,6 +55,14 @@ const envSchema = z.object({
   // Mã QR hết hạn sau bao nhiêu phút (15 phút). Hết hạn -> mở lại đơn sẽ tạo mã mới.
   PAYMENT_SESSION_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 
+  // ----- Tự xác nhận chuyển khoản qua webhook SePay (Giai đoạn 7B) -----
+  // Cách SePay xác thực khi gọi webhook: hmac (khuyên dùng, chữ ký HMAC-SHA256) hoặc apikey
+  SEPAY_WEBHOOK_AUTH: z.enum(['hmac', 'apikey']).default('hmac'),
+  // Secret Key (hmac) hoặc API Key (apikey) - copy từ trang tạo webhook của SePay. Bỏ trống -> tắt webhook.
+  SEPAY_WEBHOOK_SECRET: z.string().trim().optional().or(z.literal('').transform(() => undefined)),
+  // Chữ ký HMAC chỉ hợp lệ trong khoảng này (giây) -> chống gửi lại request cũ (replay attack)
+  SEPAY_TIMESTAMP_TOLERANCE_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+
   // ----- Trợ lý AI chạy trên máy bằng Ollama (miễn phí, dữ liệu không gửi ra ngoài) -----
   OLLAMA_URL: z.string().url().default('http://localhost:11434'),
   OLLAMA_MODEL: z.string().trim().min(1).default('qwen3:4b'),
