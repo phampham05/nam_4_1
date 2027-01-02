@@ -7,7 +7,7 @@ import { BANK_PROVIDER_SEPAY, BankTxnResult, extractOrderCodes, orderCodeHex, pa
 import { verifySepaySignature } from './sepay-signature.js';
 
 /**
- * Giai đoạn 7B - tự xác nhận chuyển khoản VietQR qua webhook SePay.
+ * Tự xác nhận chuyển khoản VietQR qua webhook SePay.
  *
  * Luồng: khách quét QR (nội dung "DH-xxxxxxxx") -> ngân hàng -> SePay -> POST /payments/sepay/webhook
  *   1. Xác thực chữ ký HMAC-SHA256 / API Key (sai -> 401, không xử lý gì)

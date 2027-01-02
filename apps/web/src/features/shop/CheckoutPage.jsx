@@ -14,6 +14,7 @@ import { shopApi } from './shopApi.js';
 export const CHECKOUT_METHODS = [
   { value: 'COD', icon: 'local_shipping', title: 'Thanh toán khi nhận hàng (COD)', text: 'Trả tiền mặt cho nhân viên giao hàng. Cửa hàng xác nhận đơn thủ công.' },
   { value: 'BANK_TRANSFER', icon: 'qr_code_2', title: 'Chuyển khoản ngân hàng (VietQR)', text: 'Quét mã QR bằng app ngân hàng, giữ nguyên nội dung chuyển khoản.' },
+  { value: 'CRYPTO_ETH', icon: 'account_balance_wallet', title: 'Ví MetaMask (ETH)', text: 'Trả bằng ETH qua smart contract. Tiền được contract giữ tới khi đơn hoàn thành, hủy đơn được hoàn tự động.' },
 ];
 
 /** Đặt hàng: địa chỉ giao + cách thanh toán. Tổng tiền do server tính lại từ giỏ (không tin số trên giao diện). */

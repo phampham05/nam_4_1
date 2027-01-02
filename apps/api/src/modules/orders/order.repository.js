@@ -189,7 +189,7 @@ export async function getOrderStats(db) {
   };
 }
 
-/** Thông tin cửa hàng in trên hóa đơn (bảng system_settings có sẵn của bản Java) */
+/** Thông tin cửa hàng in trên hóa đơn (bảng system_settings) */
 export async function getStoreInfo(db) {
   const [rows] = await db.query('SELECT store_name, office_address, support_phone FROM system_settings ORDER BY id LIMIT 1');
   const row = rows[0];

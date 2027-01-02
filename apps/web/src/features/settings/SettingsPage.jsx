@@ -7,6 +7,7 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import { inputClass, labelClass } from '../../components/ui/styles.js';
 import { api } from '../../lib/api.js';
 import { errorMessage } from '../../lib/errors.js';
+import { formatCurrency } from '../../lib/format.js';
 
 const TEXT_FIELDS = [
   ['storeName', 'Tên cửa hàng', 100, 'PP Bookstore', true],
@@ -99,6 +100,32 @@ export default function SettingsPage() {
                 </label>
               ))}
             </div>
+          </Card>
+
+          {/* 7D: tỉ giá demo cho thanh toán ETH qua MetaMask */}
+          <Card className="p-6">
+            <h2 className="mb-1 text-sm font-semibold text-slate-900">Thanh toán ETH (MetaMask)</h2>
+            <p className="mb-4 text-xs text-slate-500">
+              Tỉ giá DEMO dùng để báo giá đơn trả bằng ETH trên chain Anvil cục bộ, không phải tỉ giá thị trường. Đổi tỉ giá chỉ áp dụng cho báo giá mới.
+            </p>
+            <label className="block max-w-sm">
+              <span className={labelClass}>1 ETH = ? VND</span>
+              <input
+                type="number"
+                className={inputClass}
+                min={1000}
+                max={1_000_000_000_000}
+                step={1}
+                required
+                value={form.ethVndRate ?? ''}
+                onChange={(e) => set('ethVndRate', e.target.value === '' ? '' : Number(e.target.value))}
+              />
+              {Number(form.ethVndRate) > 0 ? (
+                <span className="mt-1 block text-xs text-slate-500">
+                  Đơn 100.000 đ ≈ {(100_000 / Number(form.ethVndRate)).toPrecision(3)} ETH · 1 ETH = {formatCurrency(Number(form.ethVndRate))}
+                </span>
+              ) : null}
+            </label>
           </Card>
 
           <Card className="divide-y divide-slate-100 px-6 py-2">

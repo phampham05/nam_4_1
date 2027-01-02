@@ -9,7 +9,7 @@ vi.mock('../../src/lib/api.js', async (importOriginal) => ({
   api: { get: vi.fn(), put: vi.fn() },
 }));
 
-const SETTINGS = { storeName: 'BookStore', officeAddress: 'Hà Nội', supportPhone: '0368619745', newReview: false, periodicEmail: true, stockAlert: false };
+const SETTINGS = { storeName: 'BookStore', officeAddress: 'Hà Nội', supportPhone: '0368619745', newReview: false, periodicEmail: true, stockAlert: false, ethVndRate: 1000000000 };
 
 describe('Trang Cài đặt', () => {
   beforeEach(() => {
@@ -35,5 +35,17 @@ describe('Trang Cài đặt', () => {
 
     await waitFor(() => expect(api.put).toHaveBeenCalledWith('/settings', { ...SETTINGS, storeName: 'PP Bookstore', stockAlert: true }));
     expect(await screen.findByText('Đã lưu cài đặt')).toBeInTheDocument();
+  });
+
+  it('Giai đoạn 7D: sửa tỉ giá demo ETH -> gửi số lên API', async () => {
+    render(
+      <ToastProvider>
+        <SettingsPage />
+      </ToastProvider>,
+    );
+    const rate = await screen.findByRole('spinbutton', { name: /1 ETH = \? VND/ });
+    fireEvent.change(rate, { target: { value: '2000000000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith('/settings', { ...SETTINGS, ethVndRate: 2000000000 }));
   });
 });

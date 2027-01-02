@@ -11,7 +11,9 @@ import { saveBlob } from '../../lib/api.js';
 import { errorMessage } from '../../lib/errors.js';
 import { formatCurrency, formatDateTime } from '../../lib/format.js';
 import { metaOf, ORDER_STATUS, PAYMENT_METHOD, PAYMENT_STATUS } from '../orders/orderMeta.js';
+import CryptoPaymentInfo from '../orders/CryptoPaymentInfo.jsx';
 import BookCover from './BookCover.jsx';
+import CryptoPayBox from './CryptoPayBox.jsx';
 import { shopApi } from './shopApi.js';
 
 const STEPS = ['PENDING', 'CONFIRMED', 'SHIPPING', 'COMPLETED'];
@@ -136,7 +138,10 @@ export default function MyOrderDetailPage() {
   if (!order) return <p className="py-20 text-center text-sm text-slate-500">Đang tải...</p>;
 
   const status = metaOf(ORDER_STATUS, order.status);
-  const payment = metaOf(PAYMENT_STATUS, order.paymentStatus);
+  const payment =
+    order.paymentMethod === 'CRYPTO_ETH' && order.paymentStatus === 'PENDING'
+      ? { label: 'Chờ trả ETH', tone: 'amber' }
+      : metaOf(PAYMENT_STATUS, order.paymentStatus);
   return (
     <div className="space-y-5">
       {location.state?.justPlaced ? (
@@ -167,6 +172,20 @@ export default function MyOrderDetailPage() {
       </Card>
 
       {waitingPayment && order.paymentMethod === 'BANK_TRANSFER' ? <BankTransferBox orderId={order.orderId} /> : null}
+      {waitingPayment && order.paymentMethod === 'CRYPTO_ETH' ? (
+        <CryptoPayBox
+          order={order}
+          onPaid={(paid) => {
+            setOrder(paid);
+            toast.success('Đã nhận thanh toán ETH, đơn hàng đã được xác nhận');
+          }}
+        />
+      ) : null}
+      {order.cryptoPayment && order.cryptoPayment.status !== 'QUOTED' ? (
+        <Card className="p-5">
+          <CryptoPaymentInfo crypto={order.cryptoPayment} />
+        </Card>
+      ) : null}
 
       <div className="grid grid-cols-[1fr_320px] items-start gap-5">
         <Card className="overflow-hidden">

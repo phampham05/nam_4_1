@@ -25,7 +25,6 @@ roleRouter.delete('/:role', authorize(Permission.ROLE_MANAGE), async (req, res) 
 });
 
 // ----- /permissions -----
-// Bản Java quên kiểm tra quyền ở đây (user thường cũng tạo/xóa được permission) -> đã sửa.
 export const permissionRouter = Router();
 permissionRouter.use(authenticate, authorize(Permission.ROLE_MANAGE));
 

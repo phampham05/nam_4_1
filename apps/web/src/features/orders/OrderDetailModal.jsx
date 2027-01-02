@@ -5,6 +5,7 @@ import Modal from '../../components/Modal.jsx';
 import Badge from '../../components/ui/Badge.jsx';
 import Button from '../../components/ui/Button.jsx';
 import BlockchainPanel from './BlockchainPanel.jsx';
+import CryptoPaymentInfo from './CryptoPaymentInfo.jsx';
 import { formatCurrency, formatDateTime } from '../../lib/format.js';
 import {
   awaitsTransferConfirmation,
@@ -40,7 +41,7 @@ function Section({ title, icon, className = '', children }) {
  * Chi tiết 1 đơn hàng + các thao tác của admin.
  * Chỉ hiện các nút chuyển trạng thái mà backend cho phép (order.nextStatuses).
  */
-export default function OrderDetailModal({ order, busy, onClose, onChangeStatus, onConfirmPayment, onViewInvoice, onDownloadInvoice }) {
+export default function OrderDetailModal({ order, busy, onClose, onChangeStatus, onConfirmPayment, onCryptoSync, onViewInvoice, onDownloadInvoice }) {
   const [confirming, setConfirming] = useState(null); // 'CANCELLED' | 'PAYMENT'
   const status = metaOf(ORDER_STATUS, order.status);
   const payment = metaOf(PAYMENT_STATUS, order.paymentStatus);
@@ -129,6 +130,11 @@ export default function OrderDetailModal({ order, busy, onClose, onChangeStatus,
                   Đối chiếu sao kê: <b>{formatCurrency(session.amount)}</b> vào tài khoản <b>{session.accountNumber}</b> ({session.bankName}), nội dung{' '}
                   <b>{session.reference}</b>. Nhận đúng tiền rồi mới bấm “Xác nhận đã nhận tiền”.
                 </p>
+              </div>
+            ) : null}
+            {order.cryptoPayment ? (
+              <div className="mt-3 border-t border-slate-100 pt-3">
+                <CryptoPaymentInfo crypto={order.cryptoPayment} onSync={onCryptoSync ? () => onCryptoSync(order) : undefined} syncing={busy} />
               </div>
             ) : null}
           </Section>

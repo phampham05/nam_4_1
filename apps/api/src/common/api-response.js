@@ -1,4 +1,4 @@
-/** Định dạng phản hồi chung, giống ApiResponse.java: { code, message?, result? } */
+/** Định dạng phản hồi chung */
 export const SUCCESS_CODE = 1000;
 
 export function ok(result, message) {

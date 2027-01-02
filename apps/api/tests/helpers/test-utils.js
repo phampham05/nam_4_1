@@ -28,6 +28,7 @@ export async function cleanupTestOrders() {
   await pool.query('DELETE FROM bank_transaction WHERE content LIKE ?', [`%${TEST_TXN_MARK}%`]);
   if (ids.length > 0) {
     await pool.query('DELETE FROM bank_transaction WHERE order_id IN (?)', [ids]);
+    await pool.query('DELETE FROM crypto_payment WHERE order_id IN (?)', [ids]); // thanh toán ETH (7D)
     await pool.query('DELETE FROM invoice_blockchain WHERE order_id IN (?)', [ids]); // hóa đơn bản chốt (5B)
     await pool.query('DELETE FROM payment_session WHERE order_id IN (?)', [ids]);
     await pool.query('DELETE FROM order_items WHERE order_id IN (?)', [ids]);

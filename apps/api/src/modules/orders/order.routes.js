@@ -6,6 +6,8 @@ import { validateBody } from '../../middlewares/validate.js';
 import { revokeInvoiceSchema } from '../invoices/invoice.schemas.js';
 import { adminOrderQuerySchema, createOrderSchema, orderIdSchema, updateStatusSchema } from './order.schemas.js';
 import * as orderService from './order.service.js';
+import * as cryptoService from '../crypto/crypto.service.js';
+import { cryptoQuoteSchema } from '../crypto/crypto.schemas.js';
 
 /**
  * Đơn hàng (= hóa đơn). Giống OrdersController.java, đổi đường dẫn /api/orders -> /orders
@@ -52,6 +54,13 @@ orderRouter.post('/admin/:id/confirm-payment', canManageOrders, async (req, res)
   res.json(ok(await orderService.confirmBankTransfer(idParam(req), currentAuth(req).email)));
 });
 
+// Thanh toán ETH (7D): đọc lại contract, ghi nhận thanh toán còn thiếu, làm lại giải ngân / hoàn tiền bị lỗi
+orderRouter.post('/admin/:id/crypto/sync', canManageOrders, async (req, res) => {
+  const orderId = idParam(req);
+  await cryptoService.syncForAdmin(orderId);
+  res.json(ok(await orderService.getOrder(orderId)));
+});
+
 orderRouter.get('/admin/:id/invoice', canManageOrders, async (req, res) => {
   sendPdf(res, await orderService.getInvoicePdf(idParam(req)), req.query.download === '1');
 });
@@ -85,6 +94,20 @@ orderRouter.get('/:id', async (req, res) => {
 
 orderRouter.get('/:id/payment-session', async (req, res) => {
   res.json(ok(await orderService.getMyPaymentSession(currentAuth(req).userId, idParam(req))));
+});
+
+// ===== Thanh toán ETH qua MetaMask (Giai đoạn 7D) =====
+
+orderRouter.post('/:id/crypto/quote', customerOnly, validateBody(cryptoQuoteSchema), async (req, res) => {
+  res.json(ok(await cryptoService.createQuote(currentAuth(req).userId, idParam(req), req.body.payer)));
+});
+
+// Web gọi sau khi MetaMask gửi giao dịch: server tự đọc contract, không tin dữ liệu trình duyệt
+orderRouter.post('/:id/crypto/confirm', customerOnly, async (req, res) => {
+  const { userId } = currentAuth(req);
+  const orderId = idParam(req);
+  await cryptoService.confirmMyPayment(userId, orderId);
+  res.json(ok(await orderService.getMyOrder(userId, orderId)));
 });
 
 orderRouter.post('/:id/cancel', async (req, res) => {

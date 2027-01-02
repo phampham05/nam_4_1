@@ -1,6 +1,9 @@
 import { pool } from '../../config/database.js';
 import * as settingsRepo from './settings.repository.js';
 
+/** Tỉ giá demo mặc định: 1 ETH = 1.000.000.000 VND -> 1 VND = 1e9 wei */
+export const DEFAULT_ETH_VND_RATE = 1_000_000_000;
+
 const DEFAULTS = Object.freeze({
   storeName: 'PP Bookstore',
   officeAddress: null,
@@ -8,6 +11,7 @@ const DEFAULTS = Object.freeze({
   newReview: true,
   periodicEmail: false,
   stockAlert: true,
+  ethVndRate: DEFAULT_ETH_VND_RATE,
 });
 
 export async function getSettings(db = pool) {
@@ -21,6 +25,8 @@ export async function getPublicSettings() {
 }
 
 export async function updateSettings(input) {
-  await settingsRepo.saveSettings(pool, input);
+  // Client cũ không gửi tỉ giá -> giữ nguyên tỉ giá đang dùng
+  const ethVndRate = input.ethVndRate ?? (await getSettings()).ethVndRate;
+  await settingsRepo.saveSettings(pool, { ...input, ethVndRate });
   return getSettings();
 }

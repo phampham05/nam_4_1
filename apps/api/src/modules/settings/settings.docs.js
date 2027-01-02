@@ -21,6 +21,7 @@ export const settingsDocs = {
           newReview: { type: 'boolean', description: 'Hiện đánh giá mới trong "Việc cần làm" của Dashboard' },
           periodicEmail: { type: 'boolean', description: 'Giữ từ bản Java, chưa dùng (không gửi email thật)' },
           stockAlert: { type: 'boolean', description: 'Hiện cảnh báo sắp hết hàng trên Dashboard' },
+          ethVndRate: { type: 'integer', example: 1000000000, description: 'Tỉ giá demo thanh toán MetaMask: 1 ETH = ? VND (7D). Không gửi -> giữ nguyên' },
         },
         ['storeName', 'newReview', 'periodicEmail', 'stockAlert'],
       ),

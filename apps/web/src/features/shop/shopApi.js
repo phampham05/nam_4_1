@@ -31,6 +31,9 @@ export const shopApi = {
   myOrder: (id) => api.get(`/orders/${id}`),
   paymentSession: (id) => api.get(`/orders/${id}/payment-session`),
   cancelOrder: (id) => api.post(`/orders/${id}/cancel`),
+  // 7D: thanh toán ETH qua MetaMask
+  cryptoQuote: (id, payer) => api.post(`/orders/${id}/crypto/quote`, { payer }),
+  cryptoConfirm: (id) => api.post(`/orders/${id}/crypto/confirm`),
   invoice: (id) => api.download(`/orders/${id}/invoice`, { download: 1 }),
 
   // Tài khoản

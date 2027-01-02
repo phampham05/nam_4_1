@@ -156,6 +156,10 @@ export default function OrdersPage() {
   const confirmPayment = (order) =>
     runOnOrder(() => ordersApi.confirmPayment(order.orderId), (updated) => `Đã xác nhận thanh toán đơn ${updated.orderCode}`);
 
+  // 7D: đọc lại contract OrderPayment, làm lại giải ngân / hoàn tiền ETH bị lỗi
+  const cryptoSync = (order) =>
+    runOnOrder(() => ordersApi.cryptoSync(order.orderId), (updated) => `Đã đồng bộ thanh toán ETH của đơn ${updated.orderCode}`);
+
   /** Mở PDF ở tab mới. Mở tab TRƯỚC khi tải để trình duyệt không chặn popup. */
   const viewInvoice = async (order) => {
     const tab = window.open('', '_blank');
@@ -360,6 +364,7 @@ export default function OrdersPage() {
           onClose={() => setDetail(null)}
           onChangeStatus={changeStatus}
           onConfirmPayment={confirmPayment}
+          onCryptoSync={cryptoSync}
           onViewInvoice={viewInvoice}
           onDownloadInvoice={downloadInvoice}
         />

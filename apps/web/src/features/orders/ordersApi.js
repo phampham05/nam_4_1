@@ -7,6 +7,7 @@ export const ordersApi = {
   get: (id) => api.get(`/orders/admin/${id}`),
   updateStatus: (id, status) => api.patch(`/orders/admin/${id}/status`, { status }),
   confirmPayment: (id) => api.post(`/orders/admin/${id}/confirm-payment`),
+  cryptoSync: (id) => api.post(`/orders/admin/${id}/crypto/sync`), // 7D: đồng bộ thanh toán ETH với contract
   /** Tải file PDF hóa đơn (có gửi kèm token) -> { blob, fileName } */
   invoice: (id) => api.download(`/orders/admin/${id}/invoice`, { download: 1 }),
   /** Hóa đơn điện tử trên blockchain (Giai đoạn 5) */

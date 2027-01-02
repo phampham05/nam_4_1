@@ -1,4 +1,4 @@
--- Giai đoạn 7B - tự xác nhận chuyển khoản VietQR qua webhook của SePay.
+-- Tự xác nhận chuyển khoản VietQR qua webhook của SePay.
 -- Chỉ THÊM bảng mới, không sửa bảng cũ.
 -- Mỗi dòng = 1 giao dịch ngân hàng SePay báo về (kể cả giao dịch không khớp đơn nào) -> admin đối chiếu, xử lý tay.
 -- - provider_txn_id: id giao dịch của SePay, KHÔNG ĐỔI khi SePay gửi lại -> UNIQUE để chống xử lý trùng.

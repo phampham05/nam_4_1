@@ -55,7 +55,7 @@ const envSchema = z.object({
   // Mã QR hết hạn sau bao nhiêu phút (15 phút). Hết hạn -> mở lại đơn sẽ tạo mã mới.
   PAYMENT_SESSION_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
 
-  // ----- Tự xác nhận chuyển khoản qua webhook SePay (Giai đoạn 7B) -----
+  // ----- Tự xác nhận chuyển khoản qua webhook SePay -----
   // Cách SePay xác thực khi gọi webhook: hmac (khuyên dùng, chữ ký HMAC-SHA256) hoặc apikey
   SEPAY_WEBHOOK_AUTH: z.enum(['hmac', 'apikey']).default('hmac'),
   // Secret Key (hmac) hoặc API Key (apikey) - copy từ trang tạo webhook của SePay. Bỏ trống -> tắt webhook.
@@ -84,6 +84,16 @@ const envSchema = z.object({
     .regex(/^0x[0-9a-fA-F]{64}$/, 'CHAIN_PRIVATE_KEY phải có dạng 0x + 64 ký tự hex')
     .optional()
     .or(z.literal('').transform(() => undefined)),
+  // ----- Thanh toán ETH qua MetaMask -----
+  // Địa chỉ contract OrderPayment (in ra khi chạy `npm run chain:deploy:payment`). Bỏ trống -> tắt thanh toán ETH.
+  PAYMENT_CONTRACT_ADDRESS: z
+    .string()
+    .trim()
+    .regex(/^0x[0-9a-fA-F]{40}$/, 'PAYMENT_CONTRACT_ADDRESS phải có dạng 0x + 40 ký tự hex')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  // Địa chỉ RPC mà MetaMask TRÊN TRÌNH DUYỆT dùng để thêm mạng chain cục bộ (khác CHAIN_RPC_URL của server nếu cần)
+  CHAIN_PUBLIC_RPC_URL: z.string().url().default('http://127.0.0.1:8545'),
   // Thời gian chờ tối đa mỗi lần gọi blockchain (ms)
   CHAIN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
   // Địa chỉ trang web công khai, dùng để tạo mã QR xác thực trên hóa đơn: <PUBLIC_VERIFY_URL>/verify/<mã đơn>

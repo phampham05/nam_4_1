@@ -8,7 +8,7 @@ import { bankTxnQuerySchema, sepayWebhookSchema } from './payment.schemas.js';
 import * as paymentService from './payment.service.js';
 
 /**
- * Thanh toán (Giai đoạn 7B).
+ * Thanh toán.
  * - POST /payments/sepay/webhook : SePay gọi khi tài khoản nhận tiền (KHÔNG dùng JWT, xác thực bằng chữ ký).
  *   SePay chỉ coi là thành công khi nhận HTTP 200 + body ĐÚNG {"success": true} -> route này trả lời theo
  *   định dạng của SePay, không theo { code, result } như các API khác.

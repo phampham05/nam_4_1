@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 
-/** Cost 10 giống BCryptPasswordEncoder(10) của bản Java -> mật khẩu cũ trong DB vẫn dùng được */
+/** Cost 10 giống BCryptPasswordEncoder(10) -> mật khẩu cũ trong DB vẫn dùng được */
 const BCRYPT_COST = 10;
 
 export function hashPassword(raw) {

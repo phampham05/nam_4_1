@@ -72,7 +72,7 @@ export async function getMyInfo(userId) {
 
 export async function updateMyInfo(userId, input) {
   await getUserOrThrow(userId);
-  // null hoặc không gửi -> giữ nguyên giá trị cũ (giống bản Java)
+  // null hoặc không gửi -> giữ nguyên giá trị cũ
   await repo.updateUserProfile(pool, userId, {
     fullName: input.fullName ?? undefined,
     phone: input.phone ?? undefined,

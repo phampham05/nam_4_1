@@ -48,6 +48,28 @@ export const orderDocs = {
       responses: stdResponses({ ...auth, ...notFound }),
     },
   },
+  '/orders/{id}/crypto/quote': {
+    post: {
+      tags,
+      summary: 'Báo giá thanh toán ETH (MetaMask) - server ký báo giá ECDSA, trả về giao dịch payOrder để ví gửi (7D)',
+      description:
+        'Chỉ đơn CRYPTO_ETH đang chờ thanh toán. Số wei = tổng tiền VND x 1e18 / tỉ giá trong Cài đặt (làm tròn lên). ' +
+        'Báo giá gắn với chain, contract, đơn, ví khách, số tiền và hạn (PAYMENT_SESSION_MINUTES phút).',
+      security: secured,
+      parameters: [id],
+      requestBody: jsonBody({ payer: { type: 'string', example: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8' } }, ['payer']),
+      responses: stdResponses({ ...auth, ...notFound, 400: 'Đơn không trả bằng ETH được lúc này (1702)', 503: 'Chưa cấu hình PAYMENT_CONTRACT_ADDRESS (1701)' }),
+    },
+  },
+  '/orders/{id}/crypto/confirm': {
+    post: {
+      tags,
+      summary: 'Kiểm tra thanh toán ETH trên chain -> đã trả thì đơn chuyển Đã thanh toán + Đã xác nhận (7D)',
+      security: secured,
+      parameters: [id],
+      responses: stdResponses({ ...auth, ...notFound, 409: 'Chưa thấy thanh toán trên chain (1703)' }),
+    },
+  },
   '/orders/{id}/cancel': {
     post: {
       tags,
@@ -93,6 +115,15 @@ export const orderDocs = {
       parameters: [id],
       requestBody: jsonBody({ status: { type: 'string', example: 'CONFIRMED' } }, ['status']),
       responses: stdResponses({ ...manage, ...notFound, 400: 'Sai trạng thái (1029) / không được chuyển (1030)' }),
+    },
+  },
+  '/orders/admin/{id}/crypto/sync': {
+    post: {
+      tags,
+      summary: 'Đồng bộ thanh toán ETH với contract: ghi nhận thanh toán còn thiếu, làm lại giải ngân / hoàn tiền bị lỗi (7D)',
+      security: secured,
+      parameters: [id],
+      responses: stdResponses({ ...auth, ...notFound }),
     },
   },
   '/orders/admin/{id}/confirm-payment': {

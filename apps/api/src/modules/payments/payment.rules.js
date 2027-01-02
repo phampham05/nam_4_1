@@ -1,5 +1,5 @@
 /**
- * Quy tắc xử lý giao dịch ngân hàng do SePay báo về (Giai đoạn 7B).
+ * Quy tắc xử lý giao dịch ngân hàng do SePay báo về.
  * Hàm thuần (không truy cập DB) -> dễ viết unit test.
  */
 

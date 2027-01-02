@@ -21,6 +21,15 @@ export const PAYMENT_METHOD = {
   COD: { label: 'COD', long: 'Thanh toán khi nhận hàng (COD)', icon: 'local_shipping' },
   BANK_TRANSFER: { label: 'Chuyển khoản', long: 'Chuyển khoản ngân hàng (VietQR)', icon: 'qr_code_2' },
   ONLINE: { label: 'Online (cũ)', long: 'Thanh toán online (dữ liệu cũ)', icon: 'credit_card' },
+  CRYPTO_ETH: { label: 'ETH (MetaMask)', long: 'Ví MetaMask (ETH, chain Anvil local)', icon: 'account_balance_wallet' },
+};
+
+/** Trạng thái tiền ETH trên contract OrderPayment (7D) */
+export const CRYPTO_STATUS = {
+  QUOTED: { label: 'Đã báo giá, chờ trả', tone: 'amber' },
+  HELD: { label: 'Contract đang giữ tiền', tone: 'blue' },
+  RELEASED: { label: 'Đã giải ngân cho shop', tone: 'green' },
+  REFUNDED: { label: 'Đã hoàn về ví khách', tone: 'red' },
 };
 
 /** Nút chuyển trạng thái: backend trả về nextStatuses, giao diện chỉ hiện đúng các nút đó */

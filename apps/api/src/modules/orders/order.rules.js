@@ -33,8 +33,9 @@ export const PaymentMethod = Object.freeze({
   COD: 'COD',
   BANK_TRANSFER: 'BANK_TRANSFER',
   ONLINE: 'ONLINE',
+  CRYPTO_ETH: 'CRYPTO_ETH', // Giai đoạn 7D: trả bằng ETH qua MetaMask (contract OrderPayment)
 });
-export const NEW_ORDER_PAYMENT_METHODS = Object.freeze([PaymentMethod.COD, PaymentMethod.BANK_TRANSFER]);
+export const NEW_ORDER_PAYMENT_METHODS = Object.freeze([PaymentMethod.COD, PaymentMethod.BANK_TRANSFER, PaymentMethod.CRYPTO_ETH]);
 
 export const PaymentProvider = Object.freeze({ MANUAL_BANK_QR: 'MANUAL_BANK_QR' });
 
@@ -45,7 +46,8 @@ export const PaymentSessionStatus = Object.freeze({
   CANCELLED: 'CANCELLED',
 });
 
-const isPrepaid = (method) => method === PaymentMethod.BANK_TRANSFER || method === PaymentMethod.ONLINE;
+export const isPrepaid = (method) =>
+  method === PaymentMethod.BANK_TRANSFER || method === PaymentMethod.ONLINE || method === PaymentMethod.CRYPTO_ETH;
 
 /** Trạng thái ban đầu khi tạo đơn */
 export function initialStatuses(paymentMethod) {

@@ -1,4 +1,4 @@
-# Docker Compose cho bản Node.js (KHÔNG thay thế backend/project-web/docker-compose.yml của bản Java)
+# Docker Compose cho bản Node.js
 name: np-bookstore
 
 services:

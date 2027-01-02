@@ -6,7 +6,7 @@ import { validateBody } from '../../middlewares/validate.js';
 import { settingsSchema } from './settings.schemas.js';
 import * as settingsService from './settings.service.js';
 
-/** Cài đặt cửa hàng (giống SystemSettingsController.java, đổi /admin/settings -> /settings) */
+/** Cài đặt cửa hàng */
 export const settingsRouter = Router();
 
 // Công khai: tên cửa hàng, địa chỉ, hotline (dùng cho giao diện khách)

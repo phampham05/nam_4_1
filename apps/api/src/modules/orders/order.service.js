@@ -28,6 +28,7 @@ import {
   PaymentStatus,
 } from './order.rules.js';
 import * as sessionRepo from './payment-session.repository.js';
+import * as cryptoService from '../crypto/crypto.service.js';
 import { BankTxnResult, sameAmount } from '../payments/payment.rules.js';
 
 // ===================== Chuyển dữ liệu DB -> dữ liệu trả ra API =====================
@@ -55,7 +56,7 @@ export function toPaymentSessionView(session) {
 }
 
 /** Giống OrderResponse.java, thêm orderCode / canCancel / nextStatuses để giao diện dùng */
-export function toOrderView(row, items = [], session = null) {
+export function toOrderView(row, items = [], session = null, crypto = null) {
   const itemViews = items.map((item) => {
     const price = toNumber(item.price);
     return {
@@ -84,6 +85,7 @@ export function toOrderView(row, items = [], session = null) {
     paymentStatus: row.payment_status ?? PaymentStatus.UNPAID,
     paymentReference: row.payment_reference,
     paymentSession: toPaymentSessionView(session),
+    cryptoPayment: cryptoService.toCryptoView(crypto), // 7D: thanh toán ETH qua MetaMask
     createdAt: row.created_at,
     paidAt: row.paid_at,
     itemCount: itemViews.reduce((sum, i) => sum + i.quantity, 0),
@@ -99,16 +101,18 @@ async function loadOrderView(db, orderId, { userId } = {}) {
   if (!row) throw new AppError('ORDER_NOT_FOUND');
   const items = (await orderRepo.listItemsByOrderIds(db, [row.id])).get(row.id);
   const session = await sessionRepo.findLatestSession(db, row.id);
-  return toOrderView(row, items, session);
+  const crypto = await cryptoService.findCryptoPayment(db, row.id);
+  return toOrderView(row, items, session, crypto);
 }
 
 async function toOrderViews(db, rows) {
   const ids = rows.map((r) => r.id);
-  const [items, sessions] = await Promise.all([
+  const [items, sessions, cryptos] = await Promise.all([
     orderRepo.listItemsByOrderIds(db, ids),
     sessionRepo.findLatestSessions(db, ids),
+    cryptoService.findCryptoPayments(db, ids),
   ]);
-  return rows.map((row) => toOrderView(row, items.get(row.id), sessions.get(row.id) ?? null));
+  return rows.map((row) => toOrderView(row, items.get(row.id), sessions.get(row.id) ?? null, cryptos.get(row.id) ?? null));
 }
 
 // ===================== Phiên thanh toán VietQR =====================
@@ -160,7 +164,7 @@ async function cancelPendingSession(db, orderId) {
 // ===================== Khách hàng =====================
 
 /**
- * Đặt hàng từ giỏ hàng (giống createOrder() của bản Java), tất cả trong 1 transaction:
+ * Đặt hàng từ giỏ hàng, tất cả trong 1 transaction:
  * khóa giỏ -> trừ kho từng sách (nguyên tử) -> lưu đơn + sản phẩm -> tạo mã QR (nếu chuyển khoản) -> xóa giỏ.
  * Bất kỳ bước nào lỗi (vd: hết hàng) -> rollback, kho và giỏ hàng giữ nguyên.
  */
@@ -251,6 +255,7 @@ export async function cancelMyOrder(userId, orderId) {
     if (!canCancel(order.status)) throw new AppError('ORDER_CANNOT_BE_CANCELLED');
     await cancelOrderInTransaction(conn, order);
   });
+  await cryptoService.onOrderCancelled(orderId); // đơn đã trả bằng ETH -> hoàn tiền on-chain
   return loadOrderView(pool, orderId, { userId });
 }
 
@@ -281,16 +286,17 @@ export async function getOrder(orderId) {
  */
 export async function updateStatus(orderId, nextStatus) {
   let completedNow = false;
+  let cancelledNow = false;
   await withTransaction(async (conn) => {
     const order = await orderRepo.findOrder(conn, orderId, { forUpdate: true });
     if (!order) throw new AppError('ORDER_NOT_FOUND');
     if (order.status === nextStatus) return;
     if (!isTransitionAllowed(order.status, nextStatus)) throw new AppError('ORDER_STATUS_TRANSITION_NOT_ALLOWED');
 
-    // Đơn chuyển khoản phải xác nhận đã nhận tiền trước rồi mới được xác nhận đơn
+    // Đơn trả trước (chuyển khoản, ETH) phải nhận được tiền rồi mới được xác nhận đơn
     if (
       nextStatus === OrderStatus.CONFIRMED &&
-      order.payment_method === PaymentMethod.BANK_TRANSFER &&
+      (order.payment_method === PaymentMethod.BANK_TRANSFER || order.payment_method === PaymentMethod.CRYPTO_ETH) &&
       order.payment_status !== PaymentStatus.PAID
     ) {
       throw new AppError('ORDER_STATUS_TRANSITION_NOT_ALLOWED');
@@ -298,6 +304,7 @@ export async function updateStatus(orderId, nextStatus) {
 
     if (nextStatus === OrderStatus.CANCELLED) {
       await cancelOrderInTransaction(conn, order);
+      cancelledNow = true;
       return;
     }
 
@@ -318,6 +325,9 @@ export async function updateStatus(orderId, nextStatus) {
   });
   // Ghi blockchain SAU khi transaction đã lưu: chain tắt cũng không làm hỏng việc hoàn thành đơn
   if (completedNow) await publishInvoice(orderId);
+  // 7D: tiền ETH đang được contract giữ -> hoàn thành thì giải ngân cho shop, hủy thì hoàn về ví khách
+  if (completedNow) await cryptoService.onOrderCompleted(orderId);
+  if (cancelledNow) await cryptoService.onOrderCancelled(orderId);
   return loadOrderView(pool, orderId);
 }
 
@@ -423,5 +433,6 @@ export async function revokeOrderInvoice(orderId, reason, revokedBy) {
   const order = await orderRepo.findOrder(pool, orderId);
   if (!order) throw new AppError('ORDER_NOT_FOUND');
   await revokeInvoice(orderId, reason, revokedBy);
+  await cryptoService.onInvoiceRevoked(orderId, reason); // 7D: đơn trả bằng ETH -> hoàn tiền từ số dư của shop
   return getOrderBlockchain(orderId);
 }
