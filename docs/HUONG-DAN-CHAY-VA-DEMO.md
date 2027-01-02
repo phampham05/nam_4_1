@@ -127,8 +127,9 @@ npm run backup:restore -- backup-20270102-110000.enc  # khôi phục (dừng dev
 
 ```bash
 npm run test:chain     # 32 passing: InvoiceRegistry 15 + OrderPayment 17 (Hardhat, chain trong bộ nhớ)
-npm run test:api       # 113 unit + 112 integration (Vitest + Supertest, cần MySQL đang chạy)
-npm run test:web       # 91 test (Vitest + Testing Library)
+npm run test:api       # 113 unit + 112 integration + 60 security (Vitest + Supertest, cần MySQL đang chạy)
+npm run test:security  # chỉ bộ test tấn công, xem docs/KIEM-THU-BAO-MAT.md
+npm run test:web       # 94 test (Vitest + Testing Library)
 ```
 Test API dùng chain giả lập, không ghi dữ liệu rác lên chain Anvil.
 

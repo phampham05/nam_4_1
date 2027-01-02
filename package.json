@@ -14,6 +14,7 @@
         "mail:up": "docker compose --profile mail up -d mailpit",
         "dev:api": "npm --prefix apps/api run dev",
         "test:api": "npm --prefix apps/api run test:all",
+        "test:security": "npm --prefix apps/api run test:security && npm --prefix apps/web test -- tests/security",
         "db:migrate": "npm --prefix apps/api run db:migrate",
         "dev:web": "npm --prefix apps/web run dev",
         "test:web": "npm --prefix apps/web test",
