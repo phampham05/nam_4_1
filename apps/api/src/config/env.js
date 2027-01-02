@@ -77,6 +77,13 @@ const envSchema = z.object({
     .or(z.literal('').transform(() => undefined)),
   // Tên hiển thị trong ứng dụng Google Authenticator
   MFA_ISSUER: z.string().trim().min(1).max(40).default('PP Bookstore'),
+  // ----- Sao lưu mã hóa (Giai đoạn 6C): npm run backup / backup:verify / backup:restore -----
+  // Thư mục chứa file .enc (tương đối so với thư mục gốc dự án). Mặc định: <dự án>/backups
+  BACKUP_DIR: z.string().trim().default('backups'),
+  // Số bản sao lưu định kỳ giữ lại, bản cũ hơn tự xóa
+  BACKUP_KEEP: z.coerce.number().int().min(1).max(100).default(7),
+  // Tên container MySQL trong docker-compose.yml (mysqldump / mysql chạy bên trong container)
+  DB_CONTAINER: z.string().trim().min(1).default('np-mysql'),
   // ----- Blockchain: hóa đơn điện tử (chain Anvil trong Docker, `npm run chain:up`) -----
   CHAIN_RPC_URL: z.string().url().default('http://127.0.0.1:8545'),
   CHAIN_ID: z.coerce.number().int().positive().default(31337),

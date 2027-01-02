@@ -15,6 +15,11 @@ coverage/
 !.vscode/extensions.json
 # Ảnh upload khi chạy local
 apps/api/uploads/
+apps/api/uploads.__restoring/
+apps/api/uploads.__old/
+
+# Bản sao lưu mã hóa (npm run backup) - không đưa lên GitHub
+backups/
 
 # Hardhat (apps/chain): file biên dịch + địa chỉ contract đã deploy trên máy mình
 apps/chain/artifacts/

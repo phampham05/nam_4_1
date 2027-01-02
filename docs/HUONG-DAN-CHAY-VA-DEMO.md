@@ -104,11 +104,22 @@ Khách và quản trị dùng 2 phiên riêng, nên mở 2 tab trong cùng 1 tr�
 
 **Lưu ý:** sửa `apps/api/.env` thì phải dừng `dev:api` (Ctrl+C) và chạy lại.
 
+**Sao lưu mã hóa (DB + ảnh upload):**
+```bash
+npm run backup                                   # nhập mật khẩu (≥ 12 ký tự) 2 lần -> backups/backup-YYYYMMDD-HHMMSS.enc
+npm run backup:verify                            # liệt kê các bản sao lưu
+npm run backup:verify -- backup-20270102-110000.enc   # kiểm tra mật khẩu + toàn vẹn, không thay đổi gì
+npm run backup:restore -- backup-20270102-110000.enc  # khôi phục (dừng dev:api trước, phải gõ YES)
+```
+- File `.enc` mã hóa AES-256-GCM, khóa sinh từ mật khẩu bằng scrypt. Mật khẩu không lưu ở đâu: **mất mật khẩu thì không khôi phục được**.
+- Chỉ giữ 7 bản mới nhất (`BACKUP_KEEP`). Trước khi khôi phục, hệ thống tự tạo thêm bản `...-truoc-khoi-phuc.enc` để quay lại được; bản này không tự xóa.
+- Thư mục `backups/` không được commit lên GitHub. Muốn an toàn hơn thì chép file `.enc` sang USB / ổ khác.
+
 ## 4. Kiểm thử tự động
 
 ```bash
 npm run test:chain     # 32 passing: InvoiceRegistry 15 + OrderPayment 17 (Hardhat, chain trong bộ nhớ)
-npm run test:api       # 104 unit + 109 integration (Vitest + Supertest, cần MySQL đang chạy)
+npm run test:api       # 113 unit + 109 integration (Vitest + Supertest, cần MySQL đang chạy)
 npm run test:web       # 91 test (Vitest + Testing Library)
 ```
 Test API dùng chain giả lập, không ghi dữ liệu rác lên chain Anvil.
@@ -193,6 +204,8 @@ Test API dùng chain giả lập, không ghi dữ liệu rác lên chain Anvil.
 | Mã 2FA đúng trên điện thoại mà vẫn báo sai (1801) | Đồng hồ điện thoại hoặc máy tính bị lệch: bật "Đặt giờ tự động" trên cả 2 máy. Mỗi mã chỉ dùng 1 lần, đợi mã mới |
 | Báo "nhập sai mã quá 5 lần" (1803) | Đợi 15 phút rồi thử lại |
 | ADMIN mất điện thoại và hết mã dự phòng | `npm run mfa:reset -- <email>`, đăng nhập lại và cài 2FA mới |
+| `npm run backup` báo "Container np-mysql chưa chạy" | `npm run db:up` rồi chạy lại |
+| `backup:verify` / `backup:restore` báo "Sai mật khẩu hoặc file sao lưu đã bị sửa / hỏng" | Nhập đúng mật khẩu lúc tạo bản đó; nếu vẫn lỗi thì file đã hỏng, dùng bản khác |
 | Giải ngân / hoàn tiền ETH báo lỗi trong chi tiết đơn | Bật lại chain (`npm run chain:up`), rồi bấm **Đồng bộ với contract** trong chi tiết đơn |
 
 ## 7. Ghi chú trung thực cho báo cáo
