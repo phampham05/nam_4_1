@@ -6,8 +6,8 @@ Tài liệu dùng cho buổi demo / vấn đáp. Tất cả lệnh chạy ở **
 
 | Thành phần | Công nghệ | Địa chỉ |
 |---|---|---|
-| Web (khách + quản trị) | React 19 + Vite + Tailwind 4 | http://localhost:5173 |
-| API | Node.js (Express 5, JavaScript ES Modules) | http://localhost:8080, Swagger: http://localhost:8080/api/docs |
+| Web (khách + quản trị) | React 19 + Vite + Tailwind 4 | https://localhost:5173 (HTTPS cục bộ; chưa tạo chứng chỉ thì http) |
+| API | Node.js (Express 5, JavaScript ES Modules) | http://127.0.0.1:8080 (chỉ nghe trên máy này, trình duyệt gọi qua `/api` của web), Swagger: http://localhost:8080/api/docs |
 | Database | MySQL 8 trong Docker (`np-mysql`) | cổng 3307 |
 | Blockchain | Anvil (Foundry) trong Docker (`np-chain`), chainId 31337 | http://127.0.0.1:8545 |
 | Smart contract | `InvoiceRegistry` (hóa đơn điện tử), `OrderPayment` (thanh toán ETH, giữ tiền) | Solidity 0.8.24, Hardhat 2 |
@@ -65,6 +65,13 @@ Dán 2 dòng địa chỉ in ra vào `apps/api/.env`.
 
 **Webhook giả lập VietQR** (tùy chọn): tạo secret bằng `openssl rand -hex 32`, rồi điền vào `SEPAY_WEBHOOK_SECRET` trong `apps/api/.env`.
 
+**HTTPS cục bộ** (làm 1 lần, cần mật khẩu máy Mac):
+```bash
+npm run https:certs     # tạo CA gốc riêng + chứng chỉ localhost trong certs/ (không commit)
+npm run https:trust     # cho macOS / Chrome tin CA đó (hộp thoại hỏi mật khẩu máy)
+```
+Trong `apps/api/.env`: `PUBLIC_VERIFY_URL=https://localhost:5173`, thêm `https://localhost:5173` vào `CORS_ORIGINS`. Thoát hẳn Chrome (Cmd+Q) rồi mở lại.
+
 **MetaMask:**
 1. Thêm mạng thủ công:
    - Tên mạng: `Anvil local`
@@ -85,7 +92,8 @@ Mở Docker Desktop, sau đó:
 npm run db:up
 npm run chain:up
 npm run dev:api        # Terminal 1
-npm run dev:web        # Terminal 2
+npm run dev:web        # Terminal 2 -> mở https://localhost:5173
+npm run https:check    # (tùy chọn) kiểm tra TLS, header bảo mật, cookie Secure
 ```
 
 **Tài khoản demo:**
@@ -119,7 +127,7 @@ npm run backup:restore -- backup-20270102-110000.enc  # khôi phục (dừng dev
 
 ```bash
 npm run test:chain     # 32 passing: InvoiceRegistry 15 + OrderPayment 17 (Hardhat, chain trong bộ nhớ)
-npm run test:api       # 113 unit + 109 integration (Vitest + Supertest, cần MySQL đang chạy)
+npm run test:api       # 113 unit + 112 integration (Vitest + Supertest, cần MySQL đang chạy)
 npm run test:web       # 91 test (Vitest + Testing Library)
 ```
 Test API dùng chain giả lập, không ghi dữ liệu rác lên chain Anvil.
@@ -204,6 +212,10 @@ Test API dùng chain giả lập, không ghi dữ liệu rác lên chain Anvil.
 | Mã 2FA đúng trên điện thoại mà vẫn báo sai (1801) | Đồng hồ điện thoại hoặc máy tính bị lệch: bật "Đặt giờ tự động" trên cả 2 máy. Mỗi mã chỉ dùng 1 lần, đợi mã mới |
 | Báo "nhập sai mã quá 5 lần" (1803) | Đợi 15 phút rồi thử lại |
 | ADMIN mất điện thoại và hết mã dự phòng | `npm run mfa:reset -- <email>`, đăng nhập lại và cài 2FA mới |
+| Chrome báo "Kết nối của bạn không phải là kết nối riêng tư" | Chưa chạy `npm run https:trust`, hoặc chưa thoát hẳn Chrome (Cmd+Q) sau khi trust |
+| Mở `http://localhost:5173` báo lỗi / trang trắng | Web đã chuyển sang HTTPS: mở `https://localhost:5173` |
+| `npm run tunnel:api` (VietQR) không tới được API | API chỉ nghe 127.0.0.1. Tạm đặt `HOST=0.0.0.0` trong `apps/api/.env` khi demo webhook, xong đổi lại |
+| Muốn chạy web bằng http như cũ | `HTTPS=0 npm run dev:web` |
 | `npm run backup` báo "Container np-mysql chưa chạy" | `npm run db:up` rồi chạy lại |
 | `backup:verify` / `backup:restore` báo "Sai mật khẩu hoặc file sao lưu đã bị sửa / hỏng" | Nhập đúng mật khẩu lúc tạo bản đó; nếu vẫn lỗi thì file đã hỏng, dùng bản khác |
 | Giải ngân / hoàn tiền ETH báo lỗi trong chi tiết đơn | Bật lại chain (`npm run chain:up`), rồi bấm **Đồng bộ với contract** trong chi tiết đơn |

@@ -18,6 +18,9 @@ apps/api/uploads/
 apps/api/uploads.__restoring/
 apps/api/uploads.__old/
 
+# HTTPS cục bộ (npm run https:certs): CA + chứng chỉ + KHÓA RIÊNG - không bao giờ commit
+certs/
+
 # Bản sao lưu mã hóa (npm run backup) - không đưa lên GitHub
 backups/
 

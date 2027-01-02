@@ -19,6 +19,9 @@ dotenv.config({ path: path.resolve(currentDir, '..', '..', '..', '..', '.env'), 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(8080),
+  // Giai đoạn 6D: API (HTTP thường) chỉ nghe trên máy này, trình duyệt đi qua HTTPS của Vite.
+  // Đặt 0.0.0.0 nếu thật sự cần máy khác truy cập trực tiếp.
+  HOST: z.string().trim().min(1).default('127.0.0.1'),
 
   DB_HOST: z.string().default('127.0.0.1'),
   DB_PORT: z.coerce.number().int().positive().default(3307),

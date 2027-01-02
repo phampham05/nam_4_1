@@ -29,8 +29,15 @@ export function createApp() {
 
   app.disable('x-powered-by'); // không lộ thông tin "Express"
 
+  // Giai đoạn 6D: API chạy sau proxy Vite (https://localhost:5173) hoặc Cloudflare Tunnel, cả 2 nối tới từ máy này.
+  // Chỉ tin header X-Forwarded-* khi kết nối đến từ loopback -> req.secure / req.ip đúng với trình duyệt,
+  // máy khác trong mạng không giả được header này.
+  app.set('trust proxy', 'loopback');
+
   // Header bảo mật. Tắt CSP ở dev để trang Swagger UI hiển thị được.
-  app.use(helmet({ contentSecurityPolicy: isProduction ? undefined : false }));
+  // HSTS chỉ bật ở production (6D): ở dev, API trả về qua https://localhost:5173, nếu gửi HSTS thì Chrome
+  // sẽ ép MỌI trang localhost (kể cả dự án khác) phải dùng https trong 1 năm.
+  app.use(helmet({ contentSecurityPolicy: isProduction ? undefined : false, strictTransportSecurity: isProduction ? undefined : false }));
 
   // CORS: chỉ cho phép các origin khai báo trong .env (credentials: cho phép gửi cookie)
   const origins = env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);

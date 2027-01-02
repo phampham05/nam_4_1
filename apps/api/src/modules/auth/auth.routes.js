@@ -28,22 +28,26 @@ const SESSIONS = {
   admin: { name: ADMIN_REFRESH_COOKIE, path: '/auth/admin' },
 };
 
-const cookieOptions = (area) => ({
+/**
+ * secure (Giai đoạn 6D): cookie chỉ đi qua HTTPS. Bật khi chạy production HOẶC khi trình duyệt vào bằng https
+ * (web https://localhost:5173 -> proxy Vite gửi X-Forwarded-Proto: https -> req.secure = true).
+ */
+const cookieOptions = (area, res) => ({
   httpOnly: true,
-  secure: isProduction,
+  secure: isProduction || Boolean(res.req?.secure),
   sameSite: 'strict',
   path: SESSIONS[area].path,
 });
 
 function setRefreshCookie(res, refreshToken, area = 'shop') {
   res.cookie(SESSIONS[area].name, refreshToken, {
-    ...cookieOptions(area),
+    ...cookieOptions(area, res),
     maxAge: env.REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000,
   });
 }
 
 function clearRefreshCookie(res, area = 'shop') {
-  res.clearCookie(SESSIONS[area].name, cookieOptions(area));
+  res.clearCookie(SESSIONS[area].name, cookieOptions(area, res));
 }
 
 function readRefreshCookie(req, area = 'shop') {

@@ -1,8 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
-const API_TARGET = process.env.API_TARGET ?? 'http://localhost:8080';
+// 127.0.0.1 (không dùng "localhost"): API chỉ nghe IPv4 loopback (Giai đoạn 6D)
+const API_TARGET = process.env.API_TARGET ?? 'http://127.0.0.1:8080';
+
+/**
+ * HTTPS cục bộ (Giai đoạn 6D): có certs/localhost.crt + .key (tạo bằng `npm run https:certs`) thì chạy https,
+ * chưa có thì vẫn chạy http như cũ. Đặt HTTPS=0 để tạm tắt.
+ */
+const CERT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'certs');
+function loadHttps() {
+  if (process.env.HTTPS === '0' || process.env.VITEST) return undefined;
+  const key = path.join(CERT_DIR, 'localhost.key');
+  const cert = path.join(CERT_DIR, 'localhost.crt');
+  if (!fs.existsSync(key) || !fs.existsSync(cert)) return undefined;
+  return { key: fs.readFileSync(key), cert: fs.readFileSync(cert), minVersion: 'TLSv1.2' };
+}
+const https = loadHttps();
+const wsScheme = https ? 'wss' : 'ws';
 
 /**
  * Content Security Policy (Giai đoạn 6 - web an toàn): trình duyệt CHỈ chạy mã / tải tài nguyên từ nguồn cho phép,
@@ -22,7 +41,7 @@ function contentSecurityPolicy({ dev }) {
     "font-src 'self' data:", // font + icon tự host qua npm
     // API đi qua proxy /api (cùng origin); mô hình tiếng Việt của OCR tải từ jsDelivr;
     // data: -> lõi Tesseract (*.wasm.js) chứa sẵn file WebAssembly dạng data URI và tự fetch nó
-    `connect-src 'self' data: https://cdn.jsdelivr.net${dev ? ' ws://localhost:5173 ws://127.0.0.1:5173' : ''}`,
+    `connect-src 'self' data: https://cdn.jsdelivr.net${dev ? ` ${wsScheme}://localhost:5173 ${wsScheme}://127.0.0.1:5173` : ''}`,
     "object-src 'none'",
     "frame-src 'self' blob:", // xem hóa đơn PDF
     "base-uri 'self'",
@@ -51,6 +70,8 @@ const proxy = {
     rewrite: (path) => path.replace(/^\/api/, ''),
     // 2 phiên: khách (np_refresh, path /auth) và quản trị (np_admin_refresh, path /auth/admin)
     cookiePathRewrite: { '/auth': '/api/auth', '/auth/admin': '/api/auth/admin' },
+    // Gửi X-Forwarded-Proto: https (+ For/Host) cho API -> API biết trình duyệt dùng https, đặt cookie Secure
+    xfwd: true,
   },
 };
 
@@ -58,11 +79,14 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5173,
+    strictPort: true, // cổng bận thì báo lỗi, không tự nhảy sang cổng khác (chứng chỉ + CSP gắn với 5173)
+    https,
     headers: securityHeaders(true),
     proxy,
   },
   preview: {
     port: 4173,
+    https,
     headers: securityHeaders(false),
     proxy,
   },

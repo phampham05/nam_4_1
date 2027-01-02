@@ -6,8 +6,8 @@ async function main() {
   await checkDatabaseConnection();
   console.log(`✅ Đã kết nối MySQL ${env.DB_HOST}:${env.DB_PORT}/${env.DB_NAME}`);
 
-  const server = createApp().listen(env.PORT, () => {
-    console.log(`🚀 API:     http://localhost:${env.PORT}/health`);
+  const server = createApp().listen(env.PORT, env.HOST, () => {
+    console.log(`🚀 API:     http://${env.HOST}:${env.PORT}/health (chỉ nghe trên ${env.HOST})`);
     console.log(`📘 Swagger: http://localhost:${env.PORT}/api/docs`);
   });
 

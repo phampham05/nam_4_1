@@ -30,6 +30,11 @@
         "backup": "npm --prefix apps/api run backup --",
         "backup:verify": "npm --prefix apps/api run backup:verify --",
         "backup:restore": "npm --prefix apps/api run backup:restore --",
+        "https:certs": "bash scripts/https/create-certs.sh",
+        "https:trust": "bash scripts/https/trust-ca.sh",
+        "https:untrust": "bash scripts/https/trust-ca.sh --remove",
+        "https:check": "node scripts/https/check-https.mjs",
+        "https:demo": "node scripts/https/demo-name-constraints.mjs",
         "tunnel:api": "docker run --rm cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://host.docker.internal:8080"
     }
 }
