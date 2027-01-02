@@ -1,3 +1,9 @@
+# PP Bookstore (Node.js + React + Blockchain)
+
+Web bán sách: API Node.js (Express, JavaScript ES Modules), giao diện React, hóa đơn điện tử xác thực trên blockchain và thanh toán ETH qua MetaMask.
+
+**Cài đặt, chạy, kiểm thử và kịch bản demo:** [docs/HUONG-DAN-CHAY-VA-DEMO.md](docs/HUONG-DAN-CHAY-VA-DEMO.md)
+
 ## Tài khoản demo
 
 | Vai trò | Email | Mật khẩu |

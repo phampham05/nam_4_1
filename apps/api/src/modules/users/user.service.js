@@ -78,7 +78,6 @@ export async function updateMyInfo(userId, input) {
     phone: input.phone ?? undefined,
     address: input.address ?? undefined,
     bio: input.bio ?? undefined,
-    twoFactorEnabled: input.twoFactorEnabled ?? undefined,
   });
   return toView(await getUserOrThrow(userId));
 }

@@ -1,4 +1,6 @@
+import request from 'supertest';
 import { pool } from '../../src/config/database.js';
+import { totp } from '../../src/modules/mfa/totp.js';
 
 /** Mọi tài khoản do test tạo ra đều có đuôi email này -> dễ dọn dẹp, không đụng dữ liệu thật */
 export const TEST_EMAIL_DOMAIN = '@it-test.local';
@@ -87,4 +89,24 @@ export const TEST_TXN_MARK = 'ITTEST';
 export async function cleanupTestBooks() {
   await cleanupTestOrders();
   await pool.query('DELETE FROM book WHERE title LIKE ?', [`${TEST_BOOK_PREFIX}%`]);
+}
+
+/**
+ * Đăng nhập /auth/token và lấy access token, tự đi qua bước 2FA nếu server yêu cầu (Giai đoạn 6B):
+ * - ADMIN chưa cài 2FA (mfaSetupRequired) -> gọi /auth/2fa/setup, tính mã 6 số từ khóa bí mật, /auth/2fa/activate
+ * Trả về access token. Tham số secretOut (nếu có) nhận khóa bí mật để test dùng tiếp.
+ */
+export async function loginForToken(app, email, password, secretOut) {
+  const res = await request(app).post('/auth/token').send({ email, password }).expect(200);
+  if (res.body.result.authenticated) return res.body.result.token;
+  if (!res.body.result.mfaSetupRequired) throw new Error(`Tài khoản ${email} đã bật 2FA, test cần tự nhập mã`);
+
+  const { mfaToken } = res.body.result;
+  const setup = await request(app).post('/auth/2fa/setup').send({ mfaToken }).expect(200);
+  if (secretOut) secretOut.secret = setup.body.result.secret;
+  const activated = await request(app)
+    .post('/auth/2fa/activate')
+    .send({ mfaToken, code: totp(setup.body.result.secret) })
+    .expect(200);
+  return activated.body.result.token;
 }

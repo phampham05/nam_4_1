@@ -34,6 +34,8 @@ const NAV_GROUPS = [
     items: [
       { to: '/admin/users', end: false, icon: 'group', label: 'Người dùng', permission: 'USER_MANAGE' },
       { to: '/admin/settings', end: false, icon: 'settings', label: 'Cài đặt', permission: 'SETTINGS_MANAGE' },
+      // Giai đoạn 6B: mọi nhân viên tự quản lý xác thực 2 lớp của mình (permission null = ai vào khu quản trị cũng thấy)
+      { to: '/admin/security', end: false, icon: 'shield_lock', label: 'Bảo mật tài khoản', permission: null },
     ],
   },
 ];
@@ -44,6 +46,7 @@ export const ADMIN_PERMISSIONS = ['DASHBOARD_VIEW', 'BOOK_MANAGE', 'ORDER_MANAGE
 const BREADCRUMBS = {
   '/admin/users': ['Hệ thống', 'Người dùng'],
   '/admin/settings': ['Hệ thống', 'Cài đặt'],
+  '/admin/security': ['Hệ thống', 'Bảo mật tài khoản'],
   '/admin/dashboard': ['Thống kê', 'Tổng quan'],
   '/admin/reviews': ['Khách hàng', 'Đánh giá'],
   '/admin/books': ['Quản lý kho', 'Sách'],
@@ -97,7 +100,7 @@ function Sidebar({ user, onLogout, collapsed, canSee }) {
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-        {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canSee(item.permission)) }))
+        {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || canSee(item.permission)) }))
           .filter((group) => group.items.length > 0)
           .map((group) => (
           <div key={group.label}>

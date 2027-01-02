@@ -29,6 +29,16 @@ const MESSAGES = {
   1451: 'File import còn dòng lỗi, hãy sửa rồi thử lại',
   1452: 'Ảnh phải là JPG, PNG hoặc WEBP và không quá 2MB',
   1500: 'AI chưa sẵn sàng: hãy kiểm tra Ollama đang chạy và đã tải mô hình',
+  1023: 'Mật khẩu hiện tại không đúng',
+  // Xác thực 2 lớp (Giai đoạn 6B)
+  1801: 'Mã xác thực không đúng hoặc đã được dùng',
+  1802: 'Phiên xác thực 2 lớp đã hết hạn (5 phút), vui lòng đăng nhập lại',
+  1803: 'Bạn đã nhập sai mã quá 5 lần, vui lòng thử lại sau 15 phút',
+  1804: 'Tài khoản đã bật xác thực 2 lớp',
+  1805: 'Tài khoản chưa bật xác thực 2 lớp',
+  1806: 'Hãy tạo mã QR trước khi nhập mã xác nhận',
+  1807: 'Tài khoản ADMIN bắt buộc dùng xác thực 2 lớp, không thể tắt',
+  1808: 'Tài khoản ADMIN cần cài xác thực 2 lớp, vui lòng đăng nhập lại',
   9999: 'Có lỗi không xác định, vui lòng thử lại',
 };
 

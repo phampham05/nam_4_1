@@ -67,6 +67,16 @@ const envSchema = z.object({
   OLLAMA_URL: z.string().url().default('http://localhost:11434'),
   OLLAMA_MODEL: z.string().trim().min(1).default('qwen3:4b'),
 
+  // ----- Xác thực 2 lớp (2FA TOTP) -----
+  // Khóa mã hóa khóa bí mật 2FA trong DB. Bỏ trống -> sinh từ JWT_SECRET (đổi JWT_SECRET thì 2FA cũ hết dùng được).
+  MFA_ENCRYPTION_KEY: z
+    .string()
+    .trim()
+    .min(32, 'MFA_ENCRYPTION_KEY phải dài ít nhất 32 ký tự (tạo bằng: openssl rand -hex 32)')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  // Tên hiển thị trong ứng dụng Google Authenticator
+  MFA_ISSUER: z.string().trim().min(1).max(40).default('PP Bookstore'),
   // ----- Blockchain: hóa đơn điện tử (chain Anvil trong Docker, `npm run chain:up`) -----
   CHAIN_RPC_URL: z.string().url().default('http://127.0.0.1:8545'),
   CHAIN_ID: z.coerce.number().int().positive().default(31337),

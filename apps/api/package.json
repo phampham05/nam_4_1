@@ -11,7 +11,8 @@
     "test:integration": "vitest run tests/integration",
     "test:all": "vitest run",
     "db:migrate": "node src/db/migrate.js",
-    "sepay:simulate": "node scripts/sepay-simulate.js"
+    "sepay:simulate": "node scripts/sepay-simulate.js",
+    "mfa:reset": "node scripts/mfa-reset.js"
   },
   "engines": {
     "node": ">=20.19.0"

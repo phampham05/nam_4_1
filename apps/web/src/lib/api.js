@@ -25,8 +25,8 @@ let onSessionExpired = null;
  */
 let authArea = 'shop';
 const AUTH_PATHS = {
-  shop: { token: '/auth/token', refresh: '/auth/refresh', logout: '/auth/logout' },
-  admin: { token: '/auth/admin/token', refresh: '/auth/admin/refresh', logout: '/auth/admin/logout' },
+  shop: { token: '/auth/token', refresh: '/auth/refresh', logout: '/auth/logout', mfa: '/auth/2fa' },
+  admin: { token: '/auth/admin/token', refresh: '/auth/admin/refresh', logout: '/auth/admin/logout', mfa: '/auth/admin/2fa' },
 };
 export const getAuthArea = () => authArea;
 export const authPaths = () => AUTH_PATHS[authArea];

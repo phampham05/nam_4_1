@@ -5,7 +5,7 @@ import { createApp } from '../../src/app.js';
 import { closeDatabase } from '../../src/config/database.js';
 import { setCryptoClientForTest } from '../../src/modules/crypto/crypto.chain.js';
 import { vndToWei } from '../../src/modules/crypto/crypto.rules.js';
-import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail } from '../helpers/test-utils.js';
+import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail, loginForToken } from '../helpers/test-utils.js';
 
 const PAYER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'; // ví test số 1 của Anvil
 const txHash = () => `0x${crypto.randomBytes(32).toString('hex')}`;
@@ -62,7 +62,7 @@ describe('Thanh toán ETH qua MetaMask (integration, chain giả lập)', () => 
   async function login(email, role) {
     await request(app).post('/auth/register').send({ email, password }).expect(200);
     if (role) await grantRole(email, role);
-    return (await request(app).post('/auth/token').send({ email, password }).expect(200)).body.result.token;
+    return loginForToken(app, email, password);
   }
 
   /** Đơn 2 x 64.000 = 128.000 đ */

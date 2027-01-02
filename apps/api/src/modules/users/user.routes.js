@@ -2,7 +2,10 @@ import { Router } from 'express';
 import { ok } from '../../common/api-response.js';
 import { Permission } from '../../common/permissions.js';
 import { authenticate, authorize, currentAuth } from '../../middlewares/auth.js';
+import { authRateLimiter } from '../../middlewares/rate-limit.js';
 import { validateBody } from '../../middlewares/validate.js';
+import { mfaConfirmSchema, mfaDisableSchema } from '../mfa/mfa.schemas.js';
+import * as mfaService from '../mfa/mfa.service.js';
 import {
   createUserSchema,
   updateMyInfoSchema,
@@ -23,6 +26,28 @@ userRouter.get('/my-info', async (req, res) => {
 
 userRouter.put('/me', validateBody(updateMyInfoSchema), async (req, res) => {
   res.json(ok(await userService.updateMyInfo(currentAuth(req).userId, req.body)));
+});
+
+// ----- Xác thực 2 lớp của chính mình (Giai đoạn 6B) -----
+userRouter.get('/my-2fa', async (req, res) => {
+  res.json(ok(await mfaService.getStatus(currentAuth(req).userId)));
+});
+
+userRouter.post('/my-2fa/setup', authRateLimiter, async (req, res) => {
+  res.json(ok(await mfaService.startSetup(currentAuth(req).userId)));
+});
+
+userRouter.post('/my-2fa/enable', authRateLimiter, validateBody(mfaConfirmSchema), async (req, res) => {
+  res.json(ok(await mfaService.confirmSetup(currentAuth(req).userId, req.body.code)));
+});
+
+userRouter.post('/my-2fa/disable', authRateLimiter, validateBody(mfaDisableSchema), async (req, res) => {
+  await mfaService.disable(currentAuth(req).userId, req.body);
+  res.json(ok());
+});
+
+userRouter.post('/my-2fa/recovery-codes', authRateLimiter, validateBody(mfaConfirmSchema), async (req, res) => {
+  res.json(ok(await mfaService.regenerateRecoveryCodes(currentAuth(req).userId, req.body.code)));
 });
 
 // ----- Quản trị người dùng: cần quyền USER_MANAGE -----

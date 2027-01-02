@@ -5,7 +5,7 @@ import { createApp } from '../../src/app.js';
 import { AppError } from '../../src/common/errors/app-error.js';
 import { closeDatabase, pool } from '../../src/config/database.js';
 import { orderKeyOf, setChainClientForTest } from '../../src/modules/invoices/invoice.chain.js';
-import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail } from '../helpers/test-utils.js';
+import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail, loginForToken } from '../helpers/test-utils.js';
 
 /**
  * Integration test Giai đoạn 5B: hóa đơn điện tử trên blockchain.
@@ -87,7 +87,7 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
   async function login(email, role) {
     await request(app).post('/auth/register').send({ email, password }).expect(200);
     if (role) await grantRole(email, role);
-    return (await request(app).post('/auth/token').send({ email, password }).expect(200)).body.result.token;
+    return loginForToken(app, email, password);
   }
 
   const setStatus = (id, status) => request(app).patch(`/orders/admin/${id}/status`).set(auth(staffToken)).send({ status });

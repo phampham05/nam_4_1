@@ -26,6 +26,7 @@
         "chain:deploy:payment": "npm --prefix apps/chain run deploy:payment",
         "test:chain": "npm --prefix apps/chain test",
         "sepay:simulate": "npm --prefix apps/api run sepay:simulate --",
+        "mfa:reset": "npm --prefix apps/api run mfa:reset --",
         "tunnel:api": "docker run --rm cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://host.docker.internal:8080"
     }
 }

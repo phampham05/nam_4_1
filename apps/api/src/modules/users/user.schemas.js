@@ -78,7 +78,8 @@ export const updateMyInfoSchema = z.object({
     .nullish(),
   address: optionalText(255),
   bio: optionalText(255),
-  twoFactorEnabled: z.boolean().nullish(),
+  // twoFactorEnabled KHÔNG còn tự sửa được ở đây (Giai đoạn 6B): bật/tắt 2FA phải qua /users/my-2fa/* có kiểm tra mã.
+  // Client cũ vẫn gửi trường này -> zod tự bỏ qua, không báo lỗi.
 });
 
 export const updateStatusSchema = z.object({

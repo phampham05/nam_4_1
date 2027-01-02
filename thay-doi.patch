@@ -1,0 +1,2831 @@
+diff --git a/.nvmrc b/.nvmrc
+index 76be14d..2bd5a0a 100644
+--- a/.nvmrc
++++ b/.nvmrc
+@@ -1 +1 @@
+-20.20.0
+\ No newline at end of file
++22
+diff --git a/README.md b/README.md
+index 215ad9b..e0bc802 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,9 @@
++# PP Bookstore (Node.js + React + Blockchain)
++
++Web bán sách: API Node.js (Express, JavaScript ES Modules), giao diện React, hóa đơn điện tử xác thực trên blockchain và thanh toán ETH qua MetaMask.
++
++**Cài đặt, chạy, kiểm thử và kịch bản demo:** [docs/HUONG-DAN-CHAY-VA-DEMO.md](docs/HUONG-DAN-CHAY-VA-DEMO.md)
++
+ ## Tài khoản demo
+ 
+ | Vai trò | Email | Mật khẩu |
+diff --git a/apps/api/.env.example b/apps/api/.env.example
+index afa9781..35b758e 100644
+--- a/apps/api/.env.example
++++ b/apps/api/.env.example
+@@ -11,6 +11,11 @@ JWT_SECRET=
+ JWT_ISSUER=np-bookstore
+ ACCESS_TOKEN_TTL_SECONDS=900
+ REFRESH_TOKEN_TTL_DAYS=7
++
++# Xác thực 2 lớp (Giai đoạn 6B). Khóa mã hóa khóa bí mật 2FA trong DB, tạo bằng: openssl rand -hex 32
++# Bỏ trống -> sinh từ JWT_SECRET (khi đó đổi JWT_SECRET thì mọi 2FA đã cài phải cài lại)
++MFA_ENCRYPTION_KEY=
++MFA_ISSUER=PP Bookstore
+ AUTH_RATE_LIMIT_MAX=20
+ 
+ # ----- Upload ảnh -----
+diff --git a/apps/api/migrations/011_mfa_totp.sql b/apps/api/migrations/011_mfa_totp.sql
+new file mode 100644
+index 0000000..317b077
+--- /dev/null
++++ b/apps/api/migrations/011_mfa_totp.sql
+@@ -0,0 +1,33 @@
++-- Giai đoạn 6B - Xác thực 2 lớp (2FA) bằng ứng dụng Google Authenticator (TOTP, RFC 6238).
++-- Chỉ THÊM 2 bảng mới. Cột cũ user.two_factor_enabled (từ bản Java) được server cập nhật theo bảng user_mfa,
++-- người dùng KHÔNG tự sửa được cột này nữa.
++
++-- Mỗi tài khoản tối đa 1 dòng.
++-- secret_enc / pending_secret_enc: khóa bí mật TOTP đã mã hóa AES-256-GCM (không lưu bản rõ).
++-- pending_secret_enc: khóa vừa tạo khi bắt đầu cài, chỉ chuyển sang secret_enc khi người dùng nhập đúng mã 6 số.
++-- last_used_step: bước thời gian (30 giây) của mã đúng gần nhất -> chặn dùng lại 1 mã (replay).
++-- failed_attempts / locked_until: nhập sai 5 lần liên tiếp -> khóa nhập mã 15 phút (chống dò mã).
++CREATE TABLE IF NOT EXISTS `user_mfa` (
++  `user_id`            VARCHAR(255) NOT NULL,
++  `secret_enc`         VARCHAR(255) NULL,
++  `pending_secret_enc` VARCHAR(255) NULL,
++  `enabled_at`         DATETIME(6)  NULL,
++  `last_used_step`     BIGINT       NULL,
++  `failed_attempts`    INT UNSIGNED NOT NULL DEFAULT 0,
++  `locked_until`       DATETIME(6)  NULL,
++  `updated_at`         DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
++  PRIMARY KEY (`user_id`),
++  CONSTRAINT `fk_user_mfa_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
++
++-- 10 mã dự phòng dùng một lần (khi mất điện thoại). Chỉ lưu HMAC-SHA256 của mã, không lưu mã gốc.
++CREATE TABLE IF NOT EXISTS `mfa_recovery_code` (
++  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
++  `user_id`    VARCHAR(255)    NOT NULL,
++  `code_hash`  CHAR(64)        NOT NULL,
++  `used_at`    DATETIME(6)     NULL,
++  `created_at` DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
++  PRIMARY KEY (`id`),
++  UNIQUE KEY `uk_mfa_recovery_code` (`user_id`, `code_hash`),
++  CONSTRAINT `fk_mfa_recovery_user` FOREIGN KEY (`user_id`) REFERENCES `user` (`id`) ON DELETE CASCADE
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+diff --git a/apps/api/package.json b/apps/api/package.json
+index 2f36051..231747e 100644
+--- a/apps/api/package.json
++++ b/apps/api/package.json
+@@ -11,7 +11,8 @@
+     "test:integration": "vitest run tests/integration",
+     "test:all": "vitest run",
+     "db:migrate": "node src/db/migrate.js",
+-    "sepay:simulate": "node scripts/sepay-simulate.js"
++    "sepay:simulate": "node scripts/sepay-simulate.js",
++    "mfa:reset": "node scripts/mfa-reset.js"
+   },
+   "engines": {
+     "node": ">=20.19.0"
+diff --git a/apps/api/scripts/mfa-reset.js b/apps/api/scripts/mfa-reset.js
+new file mode 100644
+index 0000000..614d505
+--- /dev/null
++++ b/apps/api/scripts/mfa-reset.js
+@@ -0,0 +1,29 @@
++/**
++ * Gỡ 2FA của 1 tài khoản (khi mất điện thoại VÀ đã hết mã dự phòng). Chỉ chạy được trên máy chủ có quyền vào DB.
++ *   npm run mfa:reset -- admin@admin.com
++ * Sau khi gỡ: mọi phiên đăng nhập của tài khoản bị thu hồi. ADMIN đăng nhập lại sẽ phải cài 2FA mới.
++ */
++import { closeDatabase, pool } from '../src/config/database.js';
++import { revokeAllRefreshTokensOfUser } from '../src/modules/auth/refresh-token.repository.js';
++import { resetByUserId } from '../src/modules/mfa/mfa.service.js';
++import { findUserByEmail } from '../src/modules/users/user.repository.js';
++
++const email = process.argv[2]?.trim().toLowerCase();
++if (!email) {
++  console.error('Cách dùng: npm run mfa:reset -- <email>');
++  process.exit(1);
++}
++
++try {
++  const user = await findUserByEmail(pool, email);
++  if (!user) {
++    console.error(`Không tìm thấy tài khoản ${email}`);
++    process.exitCode = 1;
++  } else {
++    await resetByUserId(pool, user.id);
++    await revokeAllRefreshTokensOfUser(pool, user.id);
++    console.log(`Đã gỡ 2FA và đăng xuất mọi phiên của ${email}.`);
++  }
++} finally {
++  await closeDatabase();
++}
+diff --git a/apps/api/src/common/errors/error-code.js b/apps/api/src/common/errors/error-code.js
+index 9686a77..1bba95a 100644
+--- a/apps/api/src/common/errors/error-code.js
++++ b/apps/api/src/common/errors/error-code.js
+@@ -72,6 +72,15 @@ export const ErrorCode = Object.freeze({
+   CRYPTO_ORDER_NOT_PAYABLE: { code: 1702, message: 'This order cannot be paid with ETH now', status: 400 },
+   CRYPTO_PAYMENT_NOT_FOUND: { code: 1703, message: 'No ETH payment found on the blockchain for this order yet', status: 409 },
+   CRYPTO_PAYMENT_MISMATCH: { code: 1704, message: 'On-chain payment does not match this order', status: 409 },
++  // ----- Xác thực 2 lớp TOTP (Giai đoạn 6B)
++  MFA_INVALID_CODE: { code: 1801, message: 'Two-factor code is invalid', status: 400 },
++  MFA_CHALLENGE_INVALID: { code: 1802, message: 'Two-factor sign-in session is invalid or expired, please sign in again', status: 401 },
++  MFA_LOCKED: { code: 1803, message: 'Too many wrong two-factor codes, please try again later', status: 429 },
++  MFA_ALREADY_ENABLED: { code: 1804, message: 'Two-factor authentication is already enabled', status: 400 },
++  MFA_NOT_ENABLED: { code: 1805, message: 'Two-factor authentication is not enabled', status: 400 },
++  MFA_SETUP_NOT_STARTED: { code: 1806, message: 'Two-factor setup has not been started', status: 400 },
++  MFA_REQUIRED_FOR_ADMIN: { code: 1807, message: 'Two-factor authentication is mandatory for ADMIN accounts', status: 403 },
++  MFA_SETUP_REQUIRED: { code: 1808, message: 'ADMIN accounts must set up two-factor authentication before signing in', status: 403 },
+ });
+ 
+ /** Kiểm tra một chuỗi có phải tên mã lỗi hợp lệ không, vd: 'BOOK_NOT_FOUND' */
+diff --git a/apps/api/src/config/env.js b/apps/api/src/config/env.js
+index 549a855..1896061 100644
+--- a/apps/api/src/config/env.js
++++ b/apps/api/src/config/env.js
+@@ -67,6 +67,16 @@ const envSchema = z.object({
+   OLLAMA_URL: z.string().url().default('http://localhost:11434'),
+   OLLAMA_MODEL: z.string().trim().min(1).default('qwen3:4b'),
+ 
++  // ----- Xác thực 2 lớp (2FA TOTP) -----
++  // Khóa mã hóa khóa bí mật 2FA trong DB. Bỏ trống -> sinh từ JWT_SECRET (đổi JWT_SECRET thì 2FA cũ hết dùng được).
++  MFA_ENCRYPTION_KEY: z
++    .string()
++    .trim()
++    .min(32, 'MFA_ENCRYPTION_KEY phải dài ít nhất 32 ký tự (tạo bằng: openssl rand -hex 32)')
++    .optional()
++    .or(z.literal('').transform(() => undefined)),
++  // Tên hiển thị trong ứng dụng Google Authenticator
++  MFA_ISSUER: z.string().trim().min(1).max(40).default('PP Bookstore'),
+   // ----- Blockchain: hóa đơn điện tử (chain Anvil trong Docker, `npm run chain:up`) -----
+   CHAIN_RPC_URL: z.string().url().default('http://127.0.0.1:8545'),
+   CHAIN_ID: z.coerce.number().int().positive().default(31337),
+diff --git a/apps/api/src/docs/openapi.js b/apps/api/src/docs/openapi.js
+index 9a91b54..f27f658 100644
+--- a/apps/api/src/docs/openapi.js
++++ b/apps/api/src/docs/openapi.js
+@@ -2,6 +2,7 @@ import { authDocs } from '../modules/auth/auth.docs.js';
+ import { bookDocs } from '../modules/books/book.docs.js';
+ import { cartDocs } from '../modules/cart/cart.docs.js';
+ import { healthDocs } from '../modules/health/health.routes.js';
++import { mfaDocs } from '../modules/mfa/mfa.docs.js';
+ import { invoiceDocs } from '../modules/invoices/invoice.docs.js';
+ import { orderDocs } from '../modules/orders/order.docs.js';
+ import { paymentDocs } from '../modules/payments/payment.docs.js';
+@@ -35,6 +36,7 @@ export const openApiSpec = {
+     ...healthDocs,
+     ...authDocs,
+     ...userDocs,
++    ...mfaDocs,
+     ...roleDocs,
+     ...bookDocs,
+     ...cartDocs,
+diff --git a/apps/api/src/modules/auth/auth.docs.js b/apps/api/src/modules/auth/auth.docs.js
+index e559777..abb7875 100644
+--- a/apps/api/src/modules/auth/auth.docs.js
++++ b/apps/api/src/modules/auth/auth.docs.js
+@@ -25,7 +25,8 @@ export const authDocs = {
+       summary: 'Đăng nhập: trả access token, đặt refresh token vào cookie httpOnly',
+       description:
+         'Phiên KHÁCH HÀNG (cookie np_refresh). Web cửa hàng gửi thêm area = "shop" để chặn tài khoản nhân viên (1036). ' +
+-        'Bỏ trống area (Swagger) -> đăng nhập được mọi tài khoản như trước.',
++        'Bỏ trống area (Swagger) -> đăng nhập được mọi tài khoản như trước. ' +
++        'Tài khoản đã bật 2FA / ADMIN: trả { authenticated: false, mfaRequired | mfaSetupRequired, mfaToken } -> làm tiếp ở /auth/2fa/*.',
+       requestBody: jsonBody(
+         {
+           email: { type: 'string', example: 'a@gmail.com' },
+@@ -41,6 +42,7 @@ export const authDocs = {
+     post: {
+       tags,
+       summary: 'Đăng nhập KHU QUẢN TRỊ (chỉ ADMIN / STAFF) - phiên riêng, cookie np_admin_refresh (path /auth/admin)',
++      description: 'ADMIN luôn phải qua 2FA: chưa cài -> mfaSetupRequired (cài ở /auth/admin/2fa/setup + activate); đã cài -> mfaRequired (/auth/admin/2fa/verify).',
+       requestBody: jsonBody(
+         { email: { type: 'string', example: 'admin@admin.com' }, password: { type: 'string', example: '12345678' } },
+         ['email', 'password'],
+diff --git a/apps/api/src/modules/auth/auth.routes.js b/apps/api/src/modules/auth/auth.routes.js
+index feab778..fd437be 100644
+--- a/apps/api/src/modules/auth/auth.routes.js
++++ b/apps/api/src/modules/auth/auth.routes.js
+@@ -4,6 +4,7 @@ import { env, isProduction } from '../../config/env.js';
+ import { authenticate, currentAuth, extractBearerToken } from '../../middlewares/auth.js';
+ import { authRateLimiter } from '../../middlewares/rate-limit.js';
+ import { validateBody } from '../../middlewares/validate.js';
++import { mfaActivateSchema, mfaLoginSchema, mfaSetupSchema } from '../mfa/mfa.schemas.js';
+ import * as userService from '../users/user.service.js';
+ import { changePasswordSchema, introspectSchema, loginSchema, registerSchema } from './auth.schemas.js';
+ import * as authService from './auth.service.js';
+@@ -52,6 +53,45 @@ function readRefreshCookie(req, area = 'shop') {
+ 
+ const userAgentOf = (req) => req.get('user-agent') ?? null;
+ 
++/**
++ * Trả kết quả đăng nhập:
++ * - Đủ điều kiện -> đặt cookie refresh + { token, authenticated: true }
++ * - Còn thiếu bước 2FA -> KHÔNG đặt cookie, chỉ trả { authenticated: false, mfaRequired | mfaSetupRequired, mfaToken }
++ */
++function sendLoginResult(res, result, area = 'shop') {
++  if (result.mfaToken) {
++    const { mfaToken, mfaRequired = false, mfaSetupRequired = false } = result;
++    return res.json(ok({ authenticated: false, mfaRequired, mfaSetupRequired, mfaToken }));
++  }
++  setRefreshCookie(res, result.refreshToken, area);
++  const extra = {};
++  if (result.recoveryCodes) extra.recoveryCodes = result.recoveryCodes;
++  if (result.recoveryCodesLeft !== undefined) extra.recoveryCodesLeft = result.recoveryCodesLeft;
++  return res.json(ok({ token: result.token, authenticated: true, ...extra }));
++}
++
++/**
++ * Bước 2 của đăng nhập có 2FA (Giai đoạn 6B), đăng ký cho cả 2 khu:
++ * - /auth/2fa/*       : khu khách (cookie np_refresh)
++ * - /auth/admin/2fa/* : khu quản trị (cookie np_admin_refresh)
++ */
++function registerMfaLoginRoutes(router, prefix, area) {
++  router.post(`${prefix}/2fa/verify`, authRateLimiter, validateBody(mfaLoginSchema), async (req, res) => {
++    const { mfaToken, code, recoveryCode } = req.body;
++    sendLoginResult(res, await authService.completeMfaLogin(mfaToken, { code, recoveryCode }, userAgentOf(req), area), area);
++  });
++
++  // ADMIN đăng nhập lần đầu: bắt buộc cài 2FA trước khi nhận token
++  router.post(`${prefix}/2fa/setup`, authRateLimiter, validateBody(mfaSetupSchema), async (req, res) => {
++    res.json(ok(await authService.startRequiredSetup(req.body.mfaToken, area)));
++  });
++
++  router.post(`${prefix}/2fa/activate`, authRateLimiter, validateBody(mfaActivateSchema), async (req, res) => {
++    const { mfaToken, code } = req.body;
++    sendLoginResult(res, await authService.completeRequiredSetup(mfaToken, code, userAgentOf(req), area), area);
++  });
++}
++
+ export const authRouter = Router();
+ 
+ authRouter.post('/register', authRateLimiter, validateBody(registerSchema), async (req, res) => {
+@@ -61,11 +101,11 @@ authRouter.post('/register', authRateLimiter, validateBody(registerSchema), asyn
+ // Giữ nguyên đường dẫn /auth/token và dạng phản hồi { token, authenticated } để frontend cũ chạy được
+ authRouter.post('/token', authRateLimiter, validateBody(loginSchema), async (req, res) => {
+   const { email, password, area } = req.body;
+-  const { token, refreshToken } = await authService.login(email, password, userAgentOf(req), { area });
+-  setRefreshCookie(res, refreshToken);
+-  res.json(ok({ token, authenticated: true }));
++  sendLoginResult(res, await authService.login(email, password, userAgentOf(req), { area }));
+ });
+ 
++registerMfaLoginRoutes(authRouter, '', 'shop');
++
+ authRouter.post('/refresh', authRateLimiter, async (req, res) => {
+   try {
+     const { token, refreshToken } = await authService.refresh(readRefreshCookie(req), userAgentOf(req));
+@@ -100,11 +140,11 @@ authRouter.post('/change-password', authenticate, validateBody(changePasswordSch
+ 
+ authRouter.post('/admin/token', authRateLimiter, validateBody(loginSchema), async (req, res) => {
+   const { email, password } = req.body;
+-  const { token, refreshToken } = await authService.login(email, password, userAgentOf(req), { area: 'admin' });
+-  setRefreshCookie(res, refreshToken, 'admin');
+-  res.json(ok({ token, authenticated: true }));
++  sendLoginResult(res, await authService.login(email, password, userAgentOf(req), { area: 'admin' }), 'admin');
+ });
+ 
++registerMfaLoginRoutes(authRouter, '/admin', 'admin');
++
+ authRouter.post('/admin/refresh', authRateLimiter, async (req, res) => {
+   try {
+     const { token, refreshToken } = await authService.refresh(readRefreshCookie(req, 'admin'), userAgentOf(req), { area: 'admin' });
+diff --git a/apps/api/src/modules/auth/auth.service.js b/apps/api/src/modules/auth/auth.service.js
+index a1f5566..4703367 100644
+--- a/apps/api/src/modules/auth/auth.service.js
++++ b/apps/api/src/modules/auth/auth.service.js
+@@ -3,6 +3,8 @@ import { AppError } from '../../common/errors/app-error.js';
+ import { DUMMY_PASSWORD_HASH, verifyPassword } from '../../common/password.js';
+ import { pool, withTransaction } from '../../config/database.js';
+ import { env } from '../../config/env.js';
++import { signChallenge, verifyChallenge } from '../mfa/challenge-token.js';
++import * as mfaService from '../mfa/mfa.service.js';
+ import { findUserByEmail, findUserById, loadRolesForUsers } from '../users/user.repository.js';
+ import {
+   invalidateToken,
+@@ -80,9 +82,57 @@ export async function login(email, password, userAgent, { area } = {}) {
+ 
+   assertActive(user);
+   await assertArea(pool, user, area); // chỉ kiểm tra SAU khi đúng mật khẩu -> không lộ thông tin tài khoản
++
++  // Giai đoạn 6B: đúng mật khẩu mới chỉ là bước 1.
++  // - Đã bật 2FA -> chưa cấp token, trả "vé" mfaToken để nhập mã 6 số ở bước 2
++  // - ADMIN chưa cài 2FA -> bắt buộc cài ngay (vé purpose 'setup'), cài xong mới cấp token
++  if (await mfaService.isMfaEnabled(pool, user.id)) {
++    return { mfaRequired: true, mfaToken: signChallenge({ userId: user.id, area, purpose: 'login' }) };
++  }
++  if (await mfaService.isMfaRequired(pool, user.id)) {
++    return { mfaSetupRequired: true, mfaToken: signChallenge({ userId: user.id, area, purpose: 'setup' }) };
++  }
+   return issueTokens(pool, user, userAgent);
+ }
+ 
++/**
++ * Vé 2FA chỉ dùng được ở đúng khu đã cấp: vé của /auth/admin/token chỉ dùng ở /auth/admin/2fa/*,
++ * vé của /auth/token chỉ dùng ở /auth/2fa/* (mỗi khu đặt cookie refresh riêng).
++ */
++async function loadChallengeUser(mfaToken, purpose, routeArea) {
++  const challenge = verifyChallenge(mfaToken, purpose);
++  const isAdminRoute = routeArea === 'admin';
++  if ((challenge.area === 'admin') !== isAdminRoute) throw new AppError('MFA_CHALLENGE_INVALID');
++
++  const user = await findUserById(pool, challenge.userId);
++  if (!user) throw new AppError('MFA_CHALLENGE_INVALID');
++  assertActive(user);
++  await assertArea(pool, user, challenge.area); // quyền có thể đã bị gỡ trong 5 phút chờ nhập mã
++  return user;
++}
++
++/** Bước 2 đăng nhập: mã 6 số hoặc mã dự phòng đúng -> cấp token như đăng nhập thường */
++export async function completeMfaLogin(mfaToken, { code, recoveryCode }, userAgent, routeArea) {
++  const user = await loadChallengeUser(mfaToken, 'login', routeArea);
++  const { method } = await mfaService.verifySecondFactor(user.id, { code, recoveryCode });
++  const tokens = await issueTokens(pool, user, userAgent);
++  const recoveryCodesLeft = method === 'recovery' ? (await mfaService.getStatus(user.id)).recoveryCodesLeft : undefined;
++  return { ...tokens, recoveryCodesLeft };
++}
++
++/** ADMIN đăng nhập lần đầu: tạo mã QR để cài Google Authenticator */
++export async function startRequiredSetup(mfaToken, routeArea) {
++  const user = await loadChallengeUser(mfaToken, 'setup', routeArea);
++  return mfaService.startSetup(user.id);
++}
++
++/** ADMIN nhập đúng mã lần đầu -> bật 2FA + cấp token + 10 mã dự phòng */
++export async function completeRequiredSetup(mfaToken, code, userAgent, routeArea) {
++  const user = await loadChallengeUser(mfaToken, 'setup', routeArea);
++  const { recoveryCodes } = await mfaService.confirmSetup(user.id, code);
++  return { ...(await issueTokens(pool, user, userAgent)), recoveryCodes };
++}
++
+ /**
+  * Xoay vòng refresh token (rotation): mỗi refresh token chỉ dùng được 1 lần.
+  * Nếu token ĐÃ BỊ THU HỒI lại được gửi lên -> nghi bị đánh cắp -> thu hồi toàn bộ token của user.
+@@ -106,6 +156,11 @@ export async function refresh(rawToken, userAgent, { area } = {}) {
+     const user = await findUserById(conn, stored.user_id);
+     if (!user) return { ok: false, reason: 'UNAUTHENTICATED' };
+     if (user.status === 'DISABLED') return { ok: false, reason: 'ACCOUNT_DISABLED' };
++    // ADMIN chưa cài 2FA (vd: phiên cũ từ trước Giai đoạn 6B) -> không gia hạn, phải đăng nhập lại và cài 2FA
++    if ((await mfaService.isMfaRequired(conn, user.id)) && !(await mfaService.isMfaEnabled(conn, user.id))) {
++      await revokeRefreshToken(conn, stored.id, null);
++      return { ok: false, reason: 'MFA_SETUP_REQUIRED' };
++    }
+     // Phiên quản trị: nhân viên bị gỡ quyền thì không gia hạn được nữa
+     if (area === 'admin' && !(await isStaffUser(conn, user.id))) {
+       await revokeRefreshToken(conn, stored.id, null);
+diff --git a/apps/api/src/modules/mfa/challenge-token.js b/apps/api/src/modules/mfa/challenge-token.js
+new file mode 100644
+index 0000000..7d8d5f1
+--- /dev/null
++++ b/apps/api/src/modules/mfa/challenge-token.js
+@@ -0,0 +1,40 @@
++import crypto from 'node:crypto';
++import jwt from 'jsonwebtoken';
++import { AppError } from '../../common/errors/app-error.js';
++import { env } from '../../config/env.js';
++
++/**
++ * "Vé" tạm thời giữa 2 bước đăng nhập: đã đúng mật khẩu, còn chờ mã 2FA.
++ * - Sống 5 phút, chỉ dùng cho /auth/2fa/* ; KHÔNG phải access token.
++ * - Ký bằng khóa RIÊNG (HKDF từ JWT_SECRET, nhãn khác) + audience riêng
++ *   -> đem vé này gọi API khác sẽ bị từ chối vì sai chữ ký.
++ * purpose: 'login' (đã bật 2FA, chờ mã) | 'setup' (ADMIN chưa cài 2FA, phải cài xong mới vào được)
++ */
++export const CHALLENGE_TTL_SECONDS = 5 * 60;
++const AUDIENCE = 'np-mfa-challenge';
++
++let key = null;
++const signingKey = () => (key ??= Buffer.from(crypto.hkdfSync('sha256', env.JWT_SECRET, 'np-bookstore', 'mfa-challenge-v1', 64)));
++
++export function signChallenge({ userId, area, purpose }) {
++  return jwt.sign({ purpose, area: area ?? null }, signingKey(), {
++    algorithm: 'HS512',
++    expiresIn: CHALLENGE_TTL_SECONDS,
++    issuer: env.JWT_ISSUER,
++    audience: AUDIENCE,
++    subject: userId,
++    jwtid: crypto.randomUUID(),
++  });
++}
++
++/** Trả { userId, area, purpose } hoặc ném MFA_CHALLENGE_INVALID */
++export function verifyChallenge(token, expectedPurpose) {
++  let payload;
++  try {
++    payload = jwt.verify(String(token ?? ''), signingKey(), { algorithms: ['HS512'], issuer: env.JWT_ISSUER, audience: AUDIENCE });
++  } catch {
++    throw new AppError('MFA_CHALLENGE_INVALID');
++  }
++  if (typeof payload !== 'object' || !payload.sub || payload.purpose !== expectedPurpose) throw new AppError('MFA_CHALLENGE_INVALID');
++  return { userId: payload.sub, area: payload.area ?? undefined, purpose: payload.purpose };
++}
+diff --git a/apps/api/src/modules/mfa/mfa.docs.js b/apps/api/src/modules/mfa/mfa.docs.js
+new file mode 100644
+index 0000000..e9d92be
+--- /dev/null
++++ b/apps/api/src/modules/mfa/mfa.docs.js
+@@ -0,0 +1,79 @@
++import { jsonBody, secured, stdResponses } from '../../docs/helpers.js';
++
++const tags = ['2FA (TOTP)'];
++const loginErrors = {
++  400: 'Sai mã (1801)',
++  401: 'Vé mfaToken sai / hết hạn 5 phút (1802)',
++  429: 'Sai mã 5 lần liên tiếp -> khóa 15 phút (1803)',
++};
++const mfaToken = { type: 'string', description: 'Vé trả về ở bước đăng nhập 1 (khi mfaRequired / mfaSetupRequired = true)' };
++const code = { type: 'string', example: '123456', description: 'Mã 6 số trong Google Authenticator' };
++const recoveryCode = { type: 'string', example: 'ABCDE-FGH23', description: 'Mã dự phòng (dùng thay cho code)' };
++
++/** Đăng ký 3 API bước 2 cho 1 khu đăng nhập */
++function loginStep(prefix, label) {
++  return {
++    [`${prefix}/2fa/verify`]: {
++      post: {
++        tags,
++        summary: `${label}: bước 2 đăng nhập - nhập mã 6 số HOẶC mã dự phòng -> nhận token`,
++        requestBody: jsonBody({ mfaToken, code, recoveryCode }, ['mfaToken']),
++        responses: stdResponses(loginErrors),
++      },
++    },
++    [`${prefix}/2fa/setup`]: {
++      post: {
++        tags,
++        summary: `${label}: ADMIN chưa cài 2FA -> tạo mã QR để quét bằng Google Authenticator`,
++        requestBody: jsonBody({ mfaToken }, ['mfaToken']),
++        responses: stdResponses({ 401: 'Vé sai / hết hạn (1802)' }),
++      },
++    },
++    [`${prefix}/2fa/activate`]: {
++      post: {
++        tags,
++        summary: `${label}: ADMIN nhập mã 6 số đầu tiên -> bật 2FA, nhận token + 10 mã dự phòng`,
++        requestBody: jsonBody({ mfaToken, code }, ['mfaToken', 'code']),
++        responses: stdResponses(loginErrors),
++      },
++    },
++  };
++}
++
++export const mfaDocs = {
++  ...loginStep('/auth', 'Khu khách'),
++  ...loginStep('/auth/admin', 'Khu quản trị'),
++  '/users/my-2fa': {
++    get: { tags, summary: 'Trạng thái 2FA của tài khoản đang đăng nhập', security: secured, responses: stdResponses() },
++  },
++  '/users/my-2fa/setup': {
++    post: { tags, summary: 'Bắt đầu bật 2FA: tạo khóa bí mật + mã QR', security: secured, responses: stdResponses({ 400: 'Đã bật rồi (1804)' }) },
++  },
++  '/users/my-2fa/enable': {
++    post: {
++      tags,
++      summary: 'Xác nhận bật 2FA bằng mã 6 số -> trả 10 mã dự phòng (chỉ hiện 1 lần)',
++      security: secured,
++      requestBody: jsonBody({ code }, ['code']),
++      responses: stdResponses({ 400: 'Sai mã (1801) / chưa gọi setup (1806)', 429: 'Khóa 15 phút (1803)' }),
++    },
++  },
++  '/users/my-2fa/disable': {
++    post: {
++      tags,
++      summary: 'Tắt 2FA (STAFF, khách) - cần mật khẩu + mã 6 số hoặc mã dự phòng. ADMIN không tắt được.',
++      security: secured,
++      requestBody: jsonBody({ password: { type: 'string' }, code, recoveryCode }, ['password']),
++      responses: stdResponses({ 400: 'Sai mật khẩu (1023) / sai mã (1801)', 403: 'ADMIN bắt buộc 2FA (1807)' }),
++    },
++  },
++  '/users/my-2fa/recovery-codes': {
++    post: {
++      tags,
++      summary: 'Tạo lại 10 mã dự phòng (mã cũ hết hiệu lực)',
++      security: secured,
++      requestBody: jsonBody({ code }, ['code']),
++      responses: stdResponses({ 400: 'Sai mã (1801)' }),
++    },
++  },
++};
+diff --git a/apps/api/src/modules/mfa/mfa.repository.js b/apps/api/src/modules/mfa/mfa.repository.js
+new file mode 100644
+index 0000000..4f878d3
+--- /dev/null
++++ b/apps/api/src/modules/mfa/mfa.repository.js
+@@ -0,0 +1,75 @@
++/** Bảng user_mfa + mfa_recovery_code (migrations/011_mfa_totp.sql) */
++
++export async function findMfa(db, userId, forUpdate = false) {
++  const [rows] = await db.query(
++    `SELECT user_id, secret_enc, pending_secret_enc, enabled_at, last_used_step, failed_attempts, locked_until
++     FROM user_mfa WHERE user_id = ? LIMIT 1 ${forUpdate ? 'FOR UPDATE' : ''}`,
++    [userId],
++  );
++  return rows[0] ?? null;
++}
++
++/** Bắt đầu cài: lưu khóa mới vào pending (chưa bật). Khóa đang dùng (nếu có) giữ nguyên. */
++export async function savePendingSecret(db, userId, pendingSecretEnc) {
++  await db.query(
++    `INSERT INTO user_mfa (user_id, pending_secret_enc) VALUES (?, ?)
++     ON DUPLICATE KEY UPDATE pending_secret_enc = VALUES(pending_secret_enc)`,
++    [userId, pendingSecretEnc],
++  );
++}
++
++/** Nhập đúng mã lần đầu -> chuyển pending thành khóa chính thức, bật 2FA */
++export async function activateSecret(db, userId, lastUsedStep) {
++  await db.query(
++    `UPDATE user_mfa SET secret_enc = pending_secret_enc, pending_secret_enc = NULL, enabled_at = UTC_TIMESTAMP(6),
++       last_used_step = ?, failed_attempts = 0, locked_until = NULL
++     WHERE user_id = ? AND pending_secret_enc IS NOT NULL`,
++    [lastUsedStep, userId],
++  );
++  await db.query('UPDATE `user` SET two_factor_enabled = 1 WHERE id = ?', [userId]);
++}
++
++export async function deleteMfa(db, userId) {
++  await db.query('DELETE FROM mfa_recovery_code WHERE user_id = ?', [userId]);
++  await db.query('DELETE FROM user_mfa WHERE user_id = ?', [userId]);
++  await db.query('UPDATE `user` SET two_factor_enabled = 0 WHERE id = ?', [userId]);
++}
++
++export async function recordSuccess(db, userId, lastUsedStep) {
++  await db.query(
++    `UPDATE user_mfa SET failed_attempts = 0, locked_until = NULL,
++       last_used_step = COALESCE(?, last_used_step) WHERE user_id = ?`,
++    [lastUsedStep, userId],
++  );
++}
++
++/** Sai mã: tăng bộ đếm, đủ maxAttempts thì khóa lockMinutes phút và đếm lại từ 0 */
++export async function recordFailure(db, userId, { maxAttempts, lockMinutes }) {
++  await db.query(
++    `UPDATE user_mfa SET
++       locked_until = IF(failed_attempts + 1 >= ?, UTC_TIMESTAMP(6) + INTERVAL ? MINUTE, locked_until),
++       failed_attempts = IF(failed_attempts + 1 >= ?, 0, failed_attempts + 1)
++     WHERE user_id = ?`,
++    [maxAttempts, lockMinutes, maxAttempts, userId],
++  );
++}
++
++export async function replaceRecoveryCodes(db, userId, codeHashes) {
++  await db.query('DELETE FROM mfa_recovery_code WHERE user_id = ?', [userId]);
++  if (codeHashes.length === 0) return;
++  await db.query('INSERT INTO mfa_recovery_code (user_id, code_hash) VALUES ?', [codeHashes.map((h) => [userId, h])]);
++}
++
++/** Dùng 1 mã dự phòng: chỉ thành công nếu mã tồn tại và CHƯA dùng (đánh dấu đã dùng ngay trong câu UPDATE) */
++export async function consumeRecoveryCode(db, userId, codeHash) {
++  const [result] = await db.query(
++    'UPDATE mfa_recovery_code SET used_at = UTC_TIMESTAMP(6) WHERE user_id = ? AND code_hash = ? AND used_at IS NULL',
++    [userId, codeHash],
++  );
++  return result.affectedRows === 1;
++}
++
++export async function countUnusedRecoveryCodes(db, userId) {
++  const [rows] = await db.query('SELECT COUNT(*) AS n FROM mfa_recovery_code WHERE user_id = ? AND used_at IS NULL', [userId]);
++  return Number(rows[0].n);
++}
+diff --git a/apps/api/src/modules/mfa/mfa.schemas.js b/apps/api/src/modules/mfa/mfa.schemas.js
+new file mode 100644
+index 0000000..5442a55
+--- /dev/null
++++ b/apps/api/src/modules/mfa/mfa.schemas.js
+@@ -0,0 +1,23 @@
++import { z } from 'zod';
++
++/** Mã 6 số từ Google Authenticator (cho phép người dùng gõ có dấu cách: "123 456") */
++const totpCode = z
++  .string()
++  .transform((v) => v.replace(/\s/g, ''))
++  .pipe(z.string().regex(/^\d{6}$/, 'MFA_INVALID_CODE'));
++
++const recoveryCode = z.string().trim().min(10).max(20);
++const mfaToken = z.string().min(20).max(2048);
++
++/** Cần đúng 1 trong 2: mã 6 số hoặc mã dự phòng */
++const oneFactor = (shape) =>
++  z
++    .object({ ...shape, code: totpCode.optional(), recoveryCode: recoveryCode.optional() })
++    .refine((v) => Boolean(v.code) !== Boolean(v.recoveryCode), { message: 'MFA_INVALID_CODE', path: ['code'] });
++
++export const mfaLoginSchema = oneFactor({ mfaToken });
++export const mfaSetupSchema = z.object({ mfaToken });
++export const mfaActivateSchema = z.object({ mfaToken, code: totpCode });
++
++export const mfaConfirmSchema = z.object({ code: totpCode });
++export const mfaDisableSchema = oneFactor({ password: z.string().min(1).max(200) });
+diff --git a/apps/api/src/modules/mfa/mfa.service.js b/apps/api/src/modules/mfa/mfa.service.js
+new file mode 100644
+index 0000000..6d15f35
+--- /dev/null
++++ b/apps/api/src/modules/mfa/mfa.service.js
+@@ -0,0 +1,151 @@
++import QRCode from 'qrcode';
++import { AppError } from '../../common/errors/app-error.js';
++import { verifyPassword } from '../../common/password.js';
++import { pool, withTransaction } from '../../config/database.js';
++import { env } from '../../config/env.js';
++import { findUserById, loadRolesForUsers } from '../users/user.repository.js';
++import * as repo from './mfa.repository.js';
++import { generateRecoveryCodes, hashRecoveryCode, normalizeRecoveryCode } from './recovery-codes.js';
++import { openSecret, sealSecret } from './secret-box.js';
++import { generateSecret, otpauthUrl, verifyTotp } from './totp.js';
++
++/**
++ * Xác thực 2 lớp (2FA) bằng TOTP - Giai đoạn 6B.
++ * - ADMIN: BẮT BUỘC (phải cài ở lần đăng nhập đầu tiên, không tự tắt được)
++ * - STAFF và khách hàng: tự bật / tắt
++ * - Nhập sai 5 lần liên tiếp -> khóa nhập mã 15 phút
++ */
++export const MAX_FAILED_ATTEMPTS = 5;
++export const LOCK_MINUTES = 15;
++
++export const isAdminRoles = (roles) => roles.some((role) => role.name === 'ADMIN');
++
++/** Tài khoản có vai trò ADMIN -> bắt buộc 2FA */
++export async function isMfaRequired(db, userId) {
++  return isAdminRoles((await loadRolesForUsers(db, [userId])).get(userId) ?? []);
++}
++
++export async function isMfaEnabled(db, userId) {
++  return Boolean((await repo.findMfa(db, userId))?.secret_enc);
++}
++
++const isLocked = (row) => row?.locked_until && new Date(row.locked_until).getTime() > Date.now();
++
++export async function getStatus(userId) {
++  const row = await repo.findMfa(pool, userId);
++  const enabled = Boolean(row?.secret_enc);
++  return {
++    enabled,
++    required: await isMfaRequired(pool, userId),
++    enabledAt: enabled ? row.enabled_at : null,
++    recoveryCodesLeft: enabled ? await repo.countUnusedRecoveryCodes(pool, userId) : 0,
++  };
++}
++
++/**
++ * Bước 1 khi cài: tạo khóa bí mật mới (lưu tạm ở pending_secret_enc) và mã QR để quét bằng Google Authenticator.
++ * Gọi lại nhiều lần -> mỗi lần 1 khóa mới, khóa cũ chưa xác nhận bị thay.
++ */
++export async function startSetup(userId) {
++  const user = await findUserById(pool, userId);
++  if (!user) throw new AppError('UNAUTHENTICATED');
++  if (await isMfaEnabled(pool, userId)) throw new AppError('MFA_ALREADY_ENABLED');
++
++  const secret = generateSecret();
++  await repo.savePendingSecret(pool, userId, sealSecret(secret));
++  const url = otpauthUrl({ issuer: env.MFA_ISSUER, account: user.email, secret });
++  return {
++    secret, // hiện cho người dùng nhập tay nếu không quét được QR
++    otpauthUrl: url,
++    qrDataUrl: await QRCode.toDataURL(url, { margin: 1, width: 220 }),
++  };
++}
++
++/**
++ * Chạy `work(conn, row)` trong transaction có khóa dòng user_mfa (FOR UPDATE) -> 2 request cùng lúc
++ * không dùng được cùng 1 mã. `work` trả { ok: true, ... } hoặc { ok: false, reason }.
++ * Sai mã thì ghi nhận lần sai TRƯỚC khi commit, rồi mới ném lỗi (để bộ đếm không bị rollback).
++ */
++async function withMfaRow(userId, work) {
++  const outcome = await withTransaction(async (conn) => {
++    const row = await repo.findMfa(conn, userId, true);
++    if (isLocked(row)) return { ok: false, reason: 'MFA_LOCKED' };
++    const result = await work(conn, row);
++    if (!result.ok && result.reason === 'MFA_INVALID_CODE' && row) {
++      await repo.recordFailure(conn, userId, { maxAttempts: MAX_FAILED_ATTEMPTS, lockMinutes: LOCK_MINUTES });
++    }
++    return result;
++  });
++  if (!outcome.ok) throw new AppError(outcome.reason);
++  return outcome;
++}
++
++async function issueRecoveryCodes(db, userId) {
++  const codes = generateRecoveryCodes();
++  await repo.replaceRecoveryCodes(db, userId, codes.map(hashRecoveryCode));
++  return codes;
++}
++
++/** Bước 2 khi cài: nhập đúng mã 6 số từ ứng dụng -> bật 2FA, trả 10 mã dự phòng (chỉ hiện 1 lần) */
++export async function confirmSetup(userId, code) {
++  const { recoveryCodes } = await withMfaRow(userId, async (conn, row) => {
++    if (row?.secret_enc) return { ok: false, reason: 'MFA_ALREADY_ENABLED' };
++    if (!row?.pending_secret_enc) return { ok: false, reason: 'MFA_SETUP_NOT_STARTED' };
++
++    const step = verifyTotp(openSecret(row.pending_secret_enc), code);
++    if (step === null) return { ok: false, reason: 'MFA_INVALID_CODE' };
++
++    await repo.activateSecret(conn, userId, step);
++    return { ok: true, recoveryCodes: await issueRecoveryCodes(conn, userId) };
++  });
++  return { recoveryCodes };
++}
++
++/**
++ * Kiểm tra yếu tố thứ 2: mã 6 số (code) HOẶC 1 mã dự phòng (recoveryCode).
++ * Mã 6 số đã dùng thì không dùng lại được; mã dự phòng dùng xong bị đánh dấu đã dùng.
++ */
++export async function verifySecondFactor(userId, { code, recoveryCode }) {
++  return withMfaRow(userId, async (conn, row) => {
++    if (!row?.secret_enc) return { ok: false, reason: 'MFA_NOT_ENABLED' };
++
++    if (code) {
++      const step = verifyTotp(openSecret(row.secret_enc), code, {
++        lastStep: row.last_used_step === null ? null : Number(row.last_used_step),
++      });
++      if (step === null) return { ok: false, reason: 'MFA_INVALID_CODE' };
++      await repo.recordSuccess(conn, userId, step);
++      return { ok: true, method: 'totp' };
++    }
++
++    if (recoveryCode && normalizeRecoveryCode(recoveryCode).length === 10) {
++      if (!(await repo.consumeRecoveryCode(conn, userId, hashRecoveryCode(recoveryCode)))) {
++        return { ok: false, reason: 'MFA_INVALID_CODE' };
++      }
++      await repo.recordSuccess(conn, userId, null);
++      return { ok: true, method: 'recovery' };
++    }
++    return { ok: false, reason: 'MFA_INVALID_CODE' };
++  });
++}
++
++/** Tắt 2FA: cần mật khẩu + mã 6 số (hoặc mã dự phòng). ADMIN không được tắt. */
++export async function disable(userId, { password, code, recoveryCode }) {
++  if (await isMfaRequired(pool, userId)) throw new AppError('MFA_REQUIRED_FOR_ADMIN');
++  const user = await findUserById(pool, userId);
++  if (!user || !(await verifyPassword(password, user.password))) throw new AppError('INVALID_CURRENT_PASSWORD');
++
++  await verifySecondFactor(userId, { code, recoveryCode });
++  await repo.deleteMfa(pool, userId);
++}
++
++/** Tạo lại 10 mã dự phòng (mã cũ hết hiệu lực). Cần mã 6 số đúng. */
++export async function regenerateRecoveryCodes(userId, code) {
++  await verifySecondFactor(userId, { code });
++  return { recoveryCodes: await issueRecoveryCodes(pool, userId) };
++}
++
++/** Dùng cho script `npm run mfa:reset` (khi ADMIN mất điện thoại và hết mã dự phòng) */
++export async function resetByUserId(db, userId) {
++  await repo.deleteMfa(db, userId);
++}
+diff --git a/apps/api/src/modules/mfa/recovery-codes.js b/apps/api/src/modules/mfa/recovery-codes.js
+new file mode 100644
+index 0000000..9eb6b88
+--- /dev/null
++++ b/apps/api/src/modules/mfa/recovery-codes.js
+@@ -0,0 +1,26 @@
++import crypto from 'node:crypto';
++import { env } from '../../config/env.js';
++
++/**
++ * Mã dự phòng 2FA: 10 mã, mỗi mã 10 ký tự dạng "ABCDE-FGH23" (~50 bit ngẫu nhiên), dùng 1 lần.
++ * Bảng chữ cái bỏ các ký tự dễ nhầm (0/O, 1/I/L) để người dùng chép tay không sai.
++ * DB chỉ lưu HMAC-SHA256(khóa bí mật của server, mã) -> lộ DB cũng không dò ngược được mã.
++ */
++const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
++export const RECOVERY_CODE_COUNT = 10;
++
++export function generateRecoveryCodes(count = RECOVERY_CODE_COUNT) {
++  return Array.from({ length: count }, () => {
++    const chars = Array.from({ length: 10 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
++    return `${chars.slice(0, 5)}-${chars.slice(5)}`;
++  });
++}
++
++/** Chuẩn hóa mã người dùng nhập: bỏ khoảng trắng / gạch nối, viết hoa */
++export const normalizeRecoveryCode = (code) => String(code ?? '').toUpperCase().replace(/[\s-]/g, '');
++
++let pepper = null;
++export function hashRecoveryCode(code) {
++  pepper ??= Buffer.from(crypto.hkdfSync('sha256', env.MFA_ENCRYPTION_KEY ?? env.JWT_SECRET, 'np-bookstore', 'mfa-recovery-v1', 32));
++  return crypto.createHmac('sha256', pepper).update(normalizeRecoveryCode(code)).digest('hex');
++}
+diff --git a/apps/api/src/modules/mfa/secret-box.js b/apps/api/src/modules/mfa/secret-box.js
+new file mode 100644
+index 0000000..0b8ae3e
+--- /dev/null
++++ b/apps/api/src/modules/mfa/secret-box.js
+@@ -0,0 +1,29 @@
++import crypto from 'node:crypto';
++import { env } from '../../config/env.js';
++
++/**
++ * Mã hóa khóa bí mật 2FA trước khi lưu DB (AES-256-GCM: vừa bảo mật vừa phát hiện dữ liệu bị sửa).
++ * Lộ database cũng KHÔNG lấy được khóa để sinh mã 2FA nếu không có khóa mã hóa trong .env.
++ * Khóa 256 bit = HKDF-SHA256(MFA_ENCRYPTION_KEY, hoặc JWT_SECRET nếu chưa đặt riêng).
++ * Định dạng lưu: "v1.<iv>.<tag>.<bản mã>" (base64url).
++ */
++let cachedKey = null;
++function key() {
++  cachedKey ??= Buffer.from(crypto.hkdfSync('sha256', env.MFA_ENCRYPTION_KEY ?? env.JWT_SECRET, 'np-bookstore', 'mfa-secret-v1', 32));
++  return cachedKey;
++}
++
++export function sealSecret(plain) {
++  const iv = crypto.randomBytes(12);
++  const cipher = crypto.createCipheriv('aes-256-gcm', key(), iv);
++  const data = Buffer.concat([cipher.update(String(plain), 'utf8'), cipher.final()]);
++  return ['v1', iv.toString('base64url'), cipher.getAuthTag().toString('base64url'), data.toString('base64url')].join('.');
++}
++
++export function openSecret(sealed) {
++  const [version, iv, tag, data] = String(sealed).split('.');
++  if (version !== 'v1' || !iv || !tag || !data) throw new Error('Invalid sealed secret');
++  const decipher = crypto.createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
++  decipher.setAuthTag(Buffer.from(tag, 'base64url'));
++  return Buffer.concat([decipher.update(Buffer.from(data, 'base64url')), decipher.final()]).toString('utf8');
++}
+diff --git a/apps/api/src/modules/mfa/totp.js b/apps/api/src/modules/mfa/totp.js
+new file mode 100644
+index 0000000..0b77c95
+--- /dev/null
++++ b/apps/api/src/modules/mfa/totp.js
+@@ -0,0 +1,91 @@
++import crypto from 'node:crypto';
++
++/**
++ * TOTP - mật khẩu dùng một lần theo thời gian (RFC 6238, dựa trên HOTP RFC 4226).
++ * Tương thích Google Authenticator / Microsoft Authenticator: HMAC-SHA1, 6 chữ số, chu kỳ 30 giây.
++ * Tự viết bằng node:crypto, không cần thư viện ngoài.
++ */
++
++export const TOTP_PERIOD = 30;
++export const TOTP_DIGITS = 6;
++const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
++
++/** Mã hóa Base32 (RFC 4648, không có dấu "=") - định dạng khóa bí mật của ứng dụng xác thực */
++export function base32Encode(buf) {
++  let bits = 0;
++  let value = 0;
++  let out = '';
++  for (const byte of buf) {
++    value = (value << 8) | byte;
++    bits += 8;
++    while (bits >= 5) {
++      out += BASE32[(value >>> (bits - 5)) & 31];
++      bits -= 5;
++    }
++  }
++  if (bits > 0) out += BASE32[(value << (5 - bits)) & 31];
++  return out;
++}
++
++export function base32Decode(text) {
++  const clean = String(text).toUpperCase().replace(/[\s=-]/g, '');
++  let bits = 0;
++  let value = 0;
++  const out = [];
++  for (const ch of clean) {
++    const idx = BASE32.indexOf(ch);
++    if (idx < 0) throw new Error('Invalid base32 character');
++    value = (value << 5) | idx;
++    bits += 5;
++    if (bits >= 8) {
++      out.push((value >>> (bits - 8)) & 255);
++      bits -= 8;
++    }
++  }
++  return Buffer.from(out);
++}
++
++/** Khóa bí mật mới: 20 byte ngẫu nhiên (160 bit, đúng khuyến nghị của RFC 4226 cho HMAC-SHA1) */
++export function generateSecret() {
++  return base32Encode(crypto.randomBytes(20));
++}
++
++/** HOTP(K, C) = Truncate(HMAC-SHA1(K, C)) mod 10^digits */
++export function hotp(secret, counter, digits = TOTP_DIGITS) {
++  const key = Buffer.isBuffer(secret) ? secret : base32Decode(secret);
++  const msg = Buffer.alloc(8);
++  msg.writeBigUInt64BE(BigInt(counter));
++  const mac = crypto.createHmac('sha1', key).update(msg).digest();
++  const offset = mac[mac.length - 1] & 0x0f;
++  const binary = ((mac[offset] & 0x7f) << 24) | (mac[offset + 1] << 16) | (mac[offset + 2] << 8) | mac[offset + 3];
++  return String(binary % 10 ** digits).padStart(digits, '0');
++}
++
++/** Bước thời gian hiện tại: T = floor(unix giây / 30) */
++export const currentStep = (nowMs = Date.now()) => Math.floor(nowMs / 1000 / TOTP_PERIOD);
++
++export const totp = (secret, nowMs = Date.now()) => hotp(secret, currentStep(nowMs));
++
++/**
++ * Kiểm tra mã người dùng nhập. Chấp nhận lệch ±window bước (đồng hồ điện thoại lệch ~30 giây).
++ * Chống dùng lại (replay): bước đã dùng lần trước (lastStep) và các bước cũ hơn bị từ chối.
++ * -> trả về bước khớp (để lưu lại làm lastStep) hoặc null.
++ */
++export function verifyTotp(secret, code, { nowMs = Date.now(), window = 1, lastStep = null } = {}) {
++  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return null;
++  const key = base32Decode(secret);
++  const now = currentStep(nowMs);
++  for (let step = now - window; step <= now + window; step += 1) {
++    if (lastStep !== null && step <= lastStep) continue;
++    const expected = hotp(key, step);
++    if (crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(code))) return step;
++  }
++  return null;
++}
++
++/** Liên kết otpauth:// để ứng dụng xác thực quét mã QR (định dạng Key Uri của Google Authenticator) */
++export function otpauthUrl({ issuer, account, secret }) {
++  const label = encodeURIComponent(`${issuer}:${account}`);
++  const params = new URLSearchParams({ secret, issuer, algorithm: 'SHA1', digits: String(TOTP_DIGITS), period: String(TOTP_PERIOD) });
++  return `otpauth://totp/${label}?${params.toString()}`;
++}
+diff --git a/apps/api/src/modules/users/user.docs.js b/apps/api/src/modules/users/user.docs.js
+index d11609a..327c2c9 100644
+--- a/apps/api/src/modules/users/user.docs.js
++++ b/apps/api/src/modules/users/user.docs.js
+@@ -18,7 +18,6 @@ export const userDocs = {
+         phone: { type: 'string', example: '0912345678' },
+         address: { type: 'string' },
+         bio: { type: 'string' },
+-        twoFactorEnabled: { type: 'boolean' },
+       }),
+       responses: stdResponses(),
+     },
+diff --git a/apps/api/src/modules/users/user.routes.js b/apps/api/src/modules/users/user.routes.js
+index a424486..6b6293b 100644
+--- a/apps/api/src/modules/users/user.routes.js
++++ b/apps/api/src/modules/users/user.routes.js
+@@ -2,7 +2,10 @@ import { Router } from 'express';
+ import { ok } from '../../common/api-response.js';
+ import { Permission } from '../../common/permissions.js';
+ import { authenticate, authorize, currentAuth } from '../../middlewares/auth.js';
++import { authRateLimiter } from '../../middlewares/rate-limit.js';
+ import { validateBody } from '../../middlewares/validate.js';
++import { mfaConfirmSchema, mfaDisableSchema } from '../mfa/mfa.schemas.js';
++import * as mfaService from '../mfa/mfa.service.js';
+ import {
+   createUserSchema,
+   updateMyInfoSchema,
+@@ -25,6 +28,28 @@ userRouter.put('/me', validateBody(updateMyInfoSchema), async (req, res) => {
+   res.json(ok(await userService.updateMyInfo(currentAuth(req).userId, req.body)));
+ });
+ 
++// ----- Xác thực 2 lớp của chính mình (Giai đoạn 6B) -----
++userRouter.get('/my-2fa', async (req, res) => {
++  res.json(ok(await mfaService.getStatus(currentAuth(req).userId)));
++});
++
++userRouter.post('/my-2fa/setup', authRateLimiter, async (req, res) => {
++  res.json(ok(await mfaService.startSetup(currentAuth(req).userId)));
++});
++
++userRouter.post('/my-2fa/enable', authRateLimiter, validateBody(mfaConfirmSchema), async (req, res) => {
++  res.json(ok(await mfaService.confirmSetup(currentAuth(req).userId, req.body.code)));
++});
++
++userRouter.post('/my-2fa/disable', authRateLimiter, validateBody(mfaDisableSchema), async (req, res) => {
++  await mfaService.disable(currentAuth(req).userId, req.body);
++  res.json(ok());
++});
++
++userRouter.post('/my-2fa/recovery-codes', authRateLimiter, validateBody(mfaConfirmSchema), async (req, res) => {
++  res.json(ok(await mfaService.regenerateRecoveryCodes(currentAuth(req).userId, req.body.code)));
++});
++
+ // ----- Quản trị người dùng: cần quyền USER_MANAGE -----
+ const canManageUsers = authorize(Permission.USER_MANAGE);
+ 
+diff --git a/apps/api/src/modules/users/user.schemas.js b/apps/api/src/modules/users/user.schemas.js
+index 2fe872f..611ddd0 100644
+--- a/apps/api/src/modules/users/user.schemas.js
++++ b/apps/api/src/modules/users/user.schemas.js
+@@ -78,7 +78,8 @@ export const updateMyInfoSchema = z.object({
+     .nullish(),
+   address: optionalText(255),
+   bio: optionalText(255),
+-  twoFactorEnabled: z.boolean().nullish(),
++  // twoFactorEnabled KHÔNG còn tự sửa được ở đây (Giai đoạn 6B): bật/tắt 2FA phải qua /users/my-2fa/* có kiểm tra mã.
++  // Client cũ vẫn gửi trường này -> zod tự bỏ qua, không báo lỗi.
+ });
+ 
+ export const updateStatusSchema = z.object({
+diff --git a/apps/api/src/modules/users/user.service.js b/apps/api/src/modules/users/user.service.js
+index 666a0d5..cbb0554 100644
+--- a/apps/api/src/modules/users/user.service.js
++++ b/apps/api/src/modules/users/user.service.js
+@@ -78,7 +78,6 @@ export async function updateMyInfo(userId, input) {
+     phone: input.phone ?? undefined,
+     address: input.address ?? undefined,
+     bio: input.bio ?? undefined,
+-    twoFactorEnabled: input.twoFactorEnabled ?? undefined,
+   });
+   return toView(await getUserOrThrow(userId));
+ }
+diff --git a/apps/api/tests/helpers/test-utils.js b/apps/api/tests/helpers/test-utils.js
+index d47a8ad..53318e2 100644
+--- a/apps/api/tests/helpers/test-utils.js
++++ b/apps/api/tests/helpers/test-utils.js
+@@ -1,4 +1,6 @@
++import request from 'supertest';
+ import { pool } from '../../src/config/database.js';
++import { totp } from '../../src/modules/mfa/totp.js';
+ 
+ /** Mọi tài khoản do test tạo ra đều có đuôi email này -> dễ dọn dẹp, không đụng dữ liệu thật */
+ export const TEST_EMAIL_DOMAIN = '@it-test.local';
+@@ -88,3 +90,23 @@ export async function cleanupTestBooks() {
+   await cleanupTestOrders();
+   await pool.query('DELETE FROM book WHERE title LIKE ?', [`${TEST_BOOK_PREFIX}%`]);
+ }
++
++/**
++ * Đăng nhập /auth/token và lấy access token, tự đi qua bước 2FA nếu server yêu cầu (Giai đoạn 6B):
++ * - ADMIN chưa cài 2FA (mfaSetupRequired) -> gọi /auth/2fa/setup, tính mã 6 số từ khóa bí mật, /auth/2fa/activate
++ * Trả về access token. Tham số secretOut (nếu có) nhận khóa bí mật để test dùng tiếp.
++ */
++export async function loginForToken(app, email, password, secretOut) {
++  const res = await request(app).post('/auth/token').send({ email, password }).expect(200);
++  if (res.body.result.authenticated) return res.body.result.token;
++  if (!res.body.result.mfaSetupRequired) throw new Error(`Tài khoản ${email} đã bật 2FA, test cần tự nhập mã`);
++
++  const { mfaToken } = res.body.result;
++  const setup = await request(app).post('/auth/2fa/setup').send({ mfaToken }).expect(200);
++  if (secretOut) secretOut.secret = setup.body.result.secret;
++  const activated = await request(app)
++    .post('/auth/2fa/activate')
++    .send({ mfaToken, code: totp(setup.body.result.secret) })
++    .expect(200);
++  return activated.body.result.token;
++}
+diff --git a/apps/api/tests/integration/crypto.test.js b/apps/api/tests/integration/crypto.test.js
+index d4c97a3..b5246f9 100644
+--- a/apps/api/tests/integration/crypto.test.js
++++ b/apps/api/tests/integration/crypto.test.js
+@@ -5,7 +5,7 @@ import { createApp } from '../../src/app.js';
+ import { closeDatabase } from '../../src/config/database.js';
+ import { setCryptoClientForTest } from '../../src/modules/crypto/crypto.chain.js';
+ import { vndToWei } from '../../src/modules/crypto/crypto.rules.js';
+-import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail } from '../helpers/test-utils.js';
++import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail, loginForToken } from '../helpers/test-utils.js';
+ 
+ const PAYER = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'; // ví test số 1 của Anvil
+ const txHash = () => `0x${crypto.randomBytes(32).toString('hex')}`;
+@@ -62,7 +62,7 @@ describe('Thanh toán ETH qua MetaMask (integration, chain giả lập)', () =>
+   async function login(email, role) {
+     await request(app).post('/auth/register').send({ email, password }).expect(200);
+     if (role) await grantRole(email, role);
+-    return (await request(app).post('/auth/token').send({ email, password }).expect(200)).body.result.token;
++    return loginForToken(app, email, password);
+   }
+ 
+   /** Đơn 2 x 64.000 = 128.000 đ */
+diff --git a/apps/api/tests/integration/invoices.test.js b/apps/api/tests/integration/invoices.test.js
+index bb61afd..0aaa34f 100644
+--- a/apps/api/tests/integration/invoices.test.js
++++ b/apps/api/tests/integration/invoices.test.js
+@@ -5,7 +5,7 @@ import { createApp } from '../../src/app.js';
+ import { AppError } from '../../src/common/errors/app-error.js';
+ import { closeDatabase, pool } from '../../src/config/database.js';
+ import { orderKeyOf, setChainClientForTest } from '../../src/modules/invoices/invoice.chain.js';
+-import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail } from '../helpers/test-utils.js';
++import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail, loginForToken } from '../helpers/test-utils.js';
+ 
+ /**
+  * Integration test Giai đoạn 5B: hóa đơn điện tử trên blockchain.
+@@ -87,7 +87,7 @@ describe('Hóa đơn điện tử trên blockchain (integration)', () => {
+   async function login(email, role) {
+     await request(app).post('/auth/register').send({ email, password }).expect(200);
+     if (role) await grantRole(email, role);
+-    return (await request(app).post('/auth/token').send({ email, password }).expect(200)).body.result.token;
++    return loginForToken(app, email, password);
+   }
+ 
+   const setStatus = (id, status) => request(app).patch(`/orders/admin/${id}/status`).set(auth(staffToken)).send({ status });
+diff --git a/apps/api/tests/integration/mfa.test.js b/apps/api/tests/integration/mfa.test.js
+new file mode 100644
+index 0000000..813f92a
+--- /dev/null
++++ b/apps/api/tests/integration/mfa.test.js
+@@ -0,0 +1,222 @@
++import request from 'supertest';
++import { afterAll, describe, expect, it } from 'vitest';
++import { createApp } from '../../src/app.js';
++import { closeDatabase, pool } from '../../src/config/database.js';
++import { currentStep, hotp, totp } from '../../src/modules/mfa/totp.js';
++import { cleanupTestUsers, getRefreshCookie, grantRole, uniqueEmail } from '../helpers/test-utils.js';
++
++/**
++ * Giai đoạn 6B - Xác thực 2 lớp TOTP (Google Authenticator)
++ * Mã 6 số trong test được tính từ khóa bí mật server trả về lúc cài (giống ứng dụng trên điện thoại).
++ */
++describe('2FA TOTP (integration)', () => {
++  const app = createApp();
++  const password = 'Secret123';
++  const bearer = (token) => ({ Authorization: `Bearer ${token}` });
++  /** Mã của bước kế tiếp: server chấp nhận lệch +1 bước, dùng để đăng nhập ngay sau khi vừa dùng mã hiện tại */
++  const nextCode = (secret) => hotp(secret, currentStep() + 1);
++
++  afterAll(async () => {
++    await cleanupTestUsers();
++    await closeDatabase();
++  });
++
++  async function registerCustomer(prefix) {
++    const email = uniqueEmail(prefix);
++    await request(app).post('/auth/register').send({ email, password }).expect(200);
++    const token = (await request(app).post('/auth/token').send({ email, password, area: 'shop' }).expect(200)).body.result.token;
++    return { email, token };
++  }
++
++  /** Khách tự bật 2FA trong trang tài khoản -> trả khóa bí mật + 10 mã dự phòng */
++  async function enableMfa(token) {
++    const setup = await request(app).post('/users/my-2fa/setup').set(bearer(token)).expect(200);
++    const { secret } = setup.body.result;
++    const enabled = await request(app).post('/users/my-2fa/enable').set(bearer(token)).send({ code: totp(secret) }).expect(200);
++    return { secret, recoveryCodes: enabled.body.result.recoveryCodes };
++  }
++
++  it('Khách bật 2FA: tạo QR, sai mã bị từ chối, đúng mã -> bật + 10 mã dự phòng', async () => {
++    const { email, token } = await registerCustomer('mfa_on');
++
++    const before = await request(app).get('/users/my-2fa').set(bearer(token)).expect(200);
++    expect(before.body.result).toMatchObject({ enabled: false, required: false });
++
++    // Chưa gọi setup mà đã gửi mã -> 1806
++    expect((await request(app).post('/users/my-2fa/enable').set(bearer(token)).send({ code: '123456' }).expect(400)).body.code).toBe(1806);
++
++    const setup = await request(app).post('/users/my-2fa/setup').set(bearer(token)).expect(200);
++    const { secret, otpauthUrl, qrDataUrl } = setup.body.result;
++    expect(secret).toMatch(/^[A-Z2-7]{32}$/);
++    expect(otpauthUrl.startsWith('otpauth://totp/')).toBe(true);
++    expect(qrDataUrl.startsWith('data:image/png;base64,')).toBe(true);
++
++    // Khóa bí mật KHÔNG lưu bản rõ trong DB
++    const [rows] = await pool.query(
++      'SELECT m.pending_secret_enc FROM user_mfa m JOIN `user` u ON u.id = m.user_id WHERE u.email = ?',
++      [email],
++    );
++    expect(rows[0].pending_secret_enc.includes(secret)).toBe(false);
++
++    const wrong = await request(app).post('/users/my-2fa/enable').set(bearer(token)).send({ code: '000000' === totp(secret) ? '111111' : '000000' }).expect(400);
++    expect(wrong.body.code).toBe(1801);
++
++    const enabled = await request(app).post('/users/my-2fa/enable').set(bearer(token)).send({ code: totp(secret) }).expect(200);
++    expect(enabled.body.result.recoveryCodes).toHaveLength(10);
++
++    const after = await request(app).get('/users/my-2fa').set(bearer(token)).expect(200);
++    expect(after.body.result).toMatchObject({ enabled: true, recoveryCodesLeft: 10 });
++    expect((await request(app).get('/users/my-info').set(bearer(token))).body.result.twoFactorEnabled).toBe(true);
++
++    // Bật rồi thì không setup lại được
++    expect((await request(app).post('/users/my-2fa/setup').set(bearer(token)).expect(400)).body.code).toBe(1804);
++  });
++
++  it('Đăng nhập khi đã bật 2FA: bước 1 chưa cấp token/cookie, bước 2 đúng mã mới cấp; mã đã dùng không dùng lại được', async () => {
++    const { email, token } = await registerCustomer('mfa_login');
++    const { secret } = await enableMfa(token);
++
++    const step1 = await request(app).post('/auth/token').send({ email, password, area: 'shop' }).expect(200);
++    expect(step1.body.result).toMatchObject({ authenticated: false, mfaRequired: true });
++    expect(step1.body.result.token).toBeUndefined();
++    expect(step1.headers['set-cookie']).toBeUndefined();
++    const { mfaToken } = step1.body.result;
++
++    // Vé 2FA không phải access token
++    expect((await request(app).get('/users/my-info').set(bearer(mfaToken)).expect(401)).body.code).toBe(1006);
++
++    // Mã vừa dùng để bật 2FA (đúng bước 30 giây đã ghi trong DB) -> bị chặn dùng lại
++    const [[row]] = await pool.query(
++      'SELECT m.last_used_step FROM user_mfa m JOIN `user` u ON u.id = m.user_id WHERE u.email = ?',
++      [email],
++    );
++    const replay = await request(app).post('/auth/2fa/verify').send({ mfaToken, code: hotp(secret, Number(row.last_used_step)) }).expect(400);
++    expect(replay.body.code).toBe(1801);
++
++    const code = nextCode(secret);
++    const step2 = await request(app).post('/auth/2fa/verify').send({ mfaToken, code }).expect(200);
++    expect(step2.body.result.authenticated).toBe(true);
++    expect(step2.body.result.token).toBeTruthy();
++    expect(getRefreshCookie(step2)).toBeTruthy();
++
++    // Dùng lại đúng mã vừa đăng nhập -> bị chặn
++    const again = await request(app).post('/auth/2fa/verify').send({ mfaToken, code }).expect(400);
++    expect(again.body.code).toBe(1801);
++  });
++
++  it('Mã dự phòng: đăng nhập được 1 lần, dùng lại bị từ chối, số mã còn lại giảm', async () => {
++    const { email, token } = await registerCustomer('mfa_recovery');
++    const { recoveryCodes } = await enableMfa(token);
++
++    const loginTicket = async () =>
++      (await request(app).post('/auth/token').send({ email, password, area: 'shop' }).expect(200)).body.result.mfaToken;
++
++    const ok = await request(app)
++      .post('/auth/2fa/verify')
++      .send({ mfaToken: await loginTicket(), recoveryCode: recoveryCodes[0].toLowerCase() })
++      .expect(200);
++    expect(ok.body.result).toMatchObject({ authenticated: true, recoveryCodesLeft: 9 });
++
++    const reused = await request(app).post('/auth/2fa/verify').send({ mfaToken: await loginTicket(), recoveryCode: recoveryCodes[0] }).expect(400);
++    expect(reused.body.code).toBe(1801);
++
++    // Gửi cả 2 loại mã cùng lúc -> dữ liệu không hợp lệ
++    const both = await request(app)
++      .post('/auth/2fa/verify')
++      .send({ mfaToken: await loginTicket(), code: '123456', recoveryCode: recoveryCodes[1] })
++      .expect(400);
++    expect(both.body.code).toBe(1801);
++  });
++
++  it('Chống dò mã: sai 5 lần liên tiếp -> khóa 15 phút, mã đúng cũng bị từ chối (1803)', async () => {
++    const { email, token } = await registerCustomer('mfa_brute');
++    const { secret } = await enableMfa(token);
++    const { mfaToken } = (await request(app).post('/auth/token').send({ email, password, area: 'shop' }).expect(200)).body.result;
++
++    const good = new Set([-1, 0, 1].map((d) => hotp(secret, currentStep() + d)));
++    const wrongCodes = ['000000', '111111', '222222', '333333', '444444', '555555', '666666'].filter((c) => !good.has(c)).slice(0, 5);
++    for (const code of wrongCodes) {
++      expect((await request(app).post('/auth/2fa/verify').send({ mfaToken, code }).expect(400)).body.code).toBe(1801);
++    }
++    const locked = await request(app).post('/auth/2fa/verify').send({ mfaToken, code: nextCode(secret) }).expect(429);
++    expect(locked.body.code).toBe(1803);
++  });
++
++  it('Vé 2FA của khu khách không dùng được ở khu quản trị và ngược lại (1802); vé giả / hết hạn bị từ chối', async () => {
++    const { email, token } = await registerCustomer('mfa_area');
++    const { secret } = await enableMfa(token);
++    const { mfaToken } = (await request(app).post('/auth/token').send({ email, password, area: 'shop' }).expect(200)).body.result;
++
++    expect((await request(app).post('/auth/admin/2fa/verify').send({ mfaToken, code: nextCode(secret) }).expect(401)).body.code).toBe(1802);
++    expect((await request(app).post('/auth/2fa/verify').send({ mfaToken: `${mfaToken.slice(0, -4)}AAAA`, code: nextCode(secret) }).expect(401)).body.code).toBe(1802);
++    // Vé đăng nhập ('login') không dùng cho API cài đặt bắt buộc ('setup')
++    expect((await request(app).post('/auth/2fa/setup').send({ mfaToken }).expect(401)).body.code).toBe(1802);
++  });
++
++  it('Khách tắt 2FA: cần đúng mật khẩu + mã; tắt xong đăng nhập lại chỉ cần mật khẩu', async () => {
++    const { email, token } = await registerCustomer('mfa_off');
++    const { secret } = await enableMfa(token);
++
++    const badPassword = await request(app).post('/users/my-2fa/disable').set(bearer(token)).send({ password: 'Sai12345', code: nextCode(secret) }).expect(400);
++    expect(badPassword.body.code).toBe(1023);
++
++    await request(app).post('/users/my-2fa/disable').set(bearer(token)).send({ password, code: nextCode(secret) }).expect(200);
++    const login = await request(app).post('/auth/token').send({ email, password, area: 'shop' }).expect(200);
++    expect(login.body.result.authenticated).toBe(true);
++    expect((await request(app).get('/users/my-info').set(bearer(login.body.result.token))).body.result.twoFactorEnabled).toBe(false);
++  });
++
++  it('Trường twoFactorEnabled cũ (bản Java) không còn tự bật/tắt 2FA qua PUT /users/me', async () => {
++    const { token } = await registerCustomer('mfa_flag');
++    await request(app).put('/users/me').set(bearer(token)).send({ twoFactorEnabled: true }).expect(200);
++    expect((await request(app).get('/users/my-2fa').set(bearer(token))).body.result.enabled).toBe(false);
++    expect((await request(app).get('/users/my-info').set(bearer(token))).body.result.twoFactorEnabled).toBe(false);
++  });
++
++  it('ADMIN bắt buộc 2FA: đăng nhập quản trị lần đầu phải cài QR, nhập đúng mã mới có token; không tự tắt được', async () => {
++    const email = uniqueEmail('mfa_admin');
++    await request(app).post('/auth/register').send({ email, password }).expect(200);
++    await grantRole(email, 'ADMIN');
++
++    const step1 = await request(app).post('/auth/admin/token').send({ email, password }).expect(200);
++    expect(step1.body.result).toMatchObject({ authenticated: false, mfaSetupRequired: true });
++    expect(step1.headers['set-cookie']).toBeUndefined();
++    const { mfaToken } = step1.body.result;
++
++    // Đường Swagger (/auth/token không có area) cũng không né được 2FA
++    expect((await request(app).post('/auth/token').send({ email, password }).expect(200)).body.result.mfaSetupRequired).toBe(true);
++
++    const setup = await request(app).post('/auth/admin/2fa/setup').send({ mfaToken }).expect(200);
++    const { secret } = setup.body.result;
++    expect(setup.body.result.qrDataUrl.startsWith('data:image/png;base64,')).toBe(true);
++
++    expect((await request(app).post('/auth/admin/2fa/activate').send({ mfaToken, code: '12345' }).expect(400)).body.code).toBe(1801);
++
++    const activated = await request(app).post('/auth/admin/2fa/activate').send({ mfaToken, code: totp(secret) }).expect(200);
++    expect(activated.body.result.authenticated).toBe(true);
++    expect(activated.body.result.recoveryCodes).toHaveLength(10);
++    expect(getRefreshCookie(activated, 'np_admin_refresh')).toBeTruthy();
++    const adminToken = activated.body.result.token;
++
++    const status = await request(app).get('/users/my-2fa').set(bearer(adminToken)).expect(200);
++    expect(status.body.result).toMatchObject({ enabled: true, required: true });
++
++    const disable = await request(app).post('/users/my-2fa/disable').set(bearer(adminToken)).send({ password, code: nextCode(secret) }).expect(403);
++    expect(disable.body.code).toBe(1807);
++
++    // Lần đăng nhập sau: đã cài -> mfaRequired (nhập mã), không phải cài lại
++    const next = await request(app).post('/auth/admin/token').send({ email, password }).expect(200);
++    expect(next.body.result).toMatchObject({ mfaRequired: true, mfaSetupRequired: false });
++  });
++
++  it('Phiên cũ của tài khoản vừa được nâng lên ADMIN mà chưa cài 2FA -> refresh bị từ chối (1808)', async () => {
++    const email = uniqueEmail('mfa_promoted');
++    await request(app).post('/auth/register').send({ email, password }).expect(200);
++    const login = await request(app).post('/auth/token').send({ email, password }).expect(200);
++    const cookie = getRefreshCookie(login);
++    await grantRole(email, 'ADMIN');
++
++    const res = await request(app).post('/auth/refresh').set('Cookie', cookie).expect(403);
++    expect(res.body.code).toBe(1808);
++  });
++});
+diff --git a/apps/api/tests/integration/seed-accounts.test.js b/apps/api/tests/integration/seed-accounts.test.js
+index 19a068b..0943fc0 100644
+--- a/apps/api/tests/integration/seed-accounts.test.js
++++ b/apps/api/tests/integration/seed-accounts.test.js
+@@ -26,14 +26,13 @@ describe('Tài khoản có sẵn từ bản Java (integration)', () => {
+     expect(res.body.result.authenticated).toBe(true);
+   });
+ 
+-  it('admin@admin.com / 12345678 đăng nhập được và có quyền ADMIN', async () => {
+-    const login = await request(app).post('/auth/token').send({ email: 'admin@admin.com', password: '12345678' });
++  it('admin@admin.com / 12345678 đúng mật khẩu -> chuyển sang bước 2FA bắt buộc của ADMIN (Giai đoạn 6B)', async () => {
++    const login = await request(app).post('/auth/admin/token').send({ email: 'admin@admin.com', password: '12345678' });
+     expect(login.status).toBe(200);
+-
+-    const me = await request(app)
+-      .get('/users/my-info')
+-      .set('Authorization', `Bearer ${login.body.result.token}`)
+-      .expect(200);
+-    expect(me.body.result.roles.map((r) => r.name)).toContain('ADMIN');
++    // Chưa cài 2FA -> mfaSetupRequired; đã cài bằng Google Authenticator -> mfaRequired. Cả 2 đều chưa cấp token.
++    expect(login.body.result.authenticated).toBe(false);
++    expect(login.body.result.mfaRequired || login.body.result.mfaSetupRequired).toBe(true);
++    expect(login.body.result.token).toBeUndefined();
++    expect(login.headers['set-cookie']).toBeUndefined();
+   });
+ });
+diff --git a/apps/api/tests/integration/settings-dashboard.test.js b/apps/api/tests/integration/settings-dashboard.test.js
+index 658908c..0f96908 100644
+--- a/apps/api/tests/integration/settings-dashboard.test.js
++++ b/apps/api/tests/integration/settings-dashboard.test.js
+@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { createApp } from '../../src/app.js';
+ import { closeDatabase, pool } from '../../src/config/database.js';
+ import { lowStockBooks } from '../../src/modules/dashboard/dashboard.repository.js';
+-import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail } from '../helpers/test-utils.js';
++import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail, loginForToken } from '../helpers/test-utils.js';
+ 
+ /** Integration test Giai đoạn 3B: Cài đặt cửa hàng + Dashboard. Cài đặt gốc được khôi phục sau khi chạy. */
+ describe('Settings + Dashboard (integration)', () => {
+@@ -18,7 +18,7 @@ describe('Settings + Dashboard (integration)', () => {
+   async function login(email, role) {
+     await request(app).post('/auth/register').send({ email, password }).expect(200);
+     if (role) await grantRole(email, role);
+-    return (await request(app).post('/auth/token').send({ email, password }).expect(200)).body.result.token;
++    return loginForToken(app, email, password);
+   }
+ 
+   const saveSettings = (token, body) => request(app).put('/settings').set(auth(token)).send(body);
+diff --git a/apps/api/tests/integration/users-rbac.test.js b/apps/api/tests/integration/users-rbac.test.js
+index c620493..db1baa5 100644
+--- a/apps/api/tests/integration/users-rbac.test.js
++++ b/apps/api/tests/integration/users-rbac.test.js
+@@ -2,7 +2,7 @@ import request from 'supertest';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { createApp } from '../../src/app.js';
+ import { closeDatabase } from '../../src/config/database.js';
+-import { cleanupTestUsers, grantRole, uniqueEmail } from '../helpers/test-utils.js';
++import { cleanupTestUsers, grantRole, uniqueEmail, loginForToken } from '../helpers/test-utils.js';
+ 
+ /**
+  * Integration test: phân quyền RBAC (ADMIN / STAFF / USER) và ABAC (quyền sở hữu).
+@@ -22,8 +22,7 @@ describe('Users + RBAC/ABAC (integration)', () => {
+   async function registerAndLogin(email, role) {
+     const reg = await request(app).post('/auth/register').send({ email, password }).expect(200);
+     if (role) await grantRole(email, role);
+-    const login = await request(app).post('/auth/token').send({ email, password }).expect(200);
+-    return { id: reg.body.result.id, token: login.body.result.token };
++    return { id: reg.body.result.id, token: await loginForToken(app, email, password) };
+   }
+ 
+   beforeAll(async () => {
+diff --git a/apps/api/tests/unit/mfa-secrets.test.js b/apps/api/tests/unit/mfa-secrets.test.js
+new file mode 100644
+index 0000000..5e56837
+--- /dev/null
++++ b/apps/api/tests/unit/mfa-secrets.test.js
+@@ -0,0 +1,58 @@
++import jwt from 'jsonwebtoken';
++import { describe, expect, it } from 'vitest';
++import { env } from '../../src/config/env.js';
++import { verifyAccessToken } from '../../src/modules/auth/token.service.js';
++import { signChallenge, verifyChallenge } from '../../src/modules/mfa/challenge-token.js';
++import { generateRecoveryCodes, hashRecoveryCode, normalizeRecoveryCode } from '../../src/modules/mfa/recovery-codes.js';
++import { openSecret, sealSecret } from '../../src/modules/mfa/secret-box.js';
++
++describe('2FA - lưu trữ an toàn (unit)', () => {
++  it('Khóa TOTP được mã hóa AES-256-GCM: bản mã khác nhau mỗi lần, giải mã ra đúng bản gốc', () => {
++    const a = sealSecret('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
++    const b = sealSecret('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
++    expect(a.startsWith('v1.')).toBe(true);
++    expect(a.includes('GEZDGNBV')).toBe(false);
++    expect(a === b).toBe(false); // IV ngẫu nhiên
++    expect(openSecret(a)).toBe('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ');
++  });
++
++  it('Bản mã bị sửa 1 ký tự -> GCM phát hiện, không giải mã được', () => {
++    const parts = sealSecret('SECRET').split('.');
++    const data = parts[3];
++    parts[3] = (data[0] === 'A' ? 'B' : 'A') + data.slice(1);
++    expect(() => openSecret(parts.join('.'))).toThrow();
++  });
++
++  it('10 mã dự phòng dạng XXXXX-XXXXX, không trùng, không có ký tự dễ nhầm (0, O, 1, I, L)', () => {
++    const codes = generateRecoveryCodes();
++    expect(codes).toHaveLength(10);
++    expect(new Set(codes).size).toBe(10);
++    codes.forEach((c) => expect(c).toMatch(/^[A-HJKMNP-Z2-9]{5}-[A-HJKMNP-Z2-9]{5}$/));
++  });
++
++  it('Mã dự phòng chỉ lưu HMAC; nhập thường/hoa, có dấu cách vẫn khớp', () => {
++    const hash = hashRecoveryCode('ABCDE-FGH23');
++    expect(hash).toMatch(/^[0-9a-f]{64}$/);
++    expect(hashRecoveryCode(' abcde fgh23 ')).toBe(hash);
++    expect(normalizeRecoveryCode('ab-cd e')).toBe('ABCDE');
++    expect(hashRecoveryCode('ABCDE-FGH24') === hash).toBe(false);
++  });
++
++  it('Vé 2FA: đúng mục đích mới dùng được; KHÔNG dùng được như access token', () => {
++    const ticket = signChallenge({ userId: 'u-1', area: 'admin', purpose: 'login' });
++    expect(verifyChallenge(ticket, 'login')).toEqual({ userId: 'u-1', area: 'admin', purpose: 'login' });
++    expect(() => verifyChallenge(ticket, 'setup')).toThrow();
++    expect(() => verifyAccessToken(ticket)).toThrow(); // khóa ký khác -> sai chữ ký
++  });
++
++  it('Vé ký bằng JWT_SECRET gốc (kẻ tấn công tự tạo) bị từ chối', () => {
++    const forged = jwt.sign({ purpose: 'login', area: null }, env.JWT_SECRET, {
++      algorithm: 'HS512',
++      issuer: env.JWT_ISSUER,
++      audience: 'np-mfa-challenge',
++      subject: 'u-1',
++      expiresIn: 60,
++    });
++    expect(() => verifyChallenge(forged, 'login')).toThrow();
++  });
++});
+diff --git a/apps/api/tests/unit/totp.test.js b/apps/api/tests/unit/totp.test.js
+new file mode 100644
+index 0000000..1cb8cc7
+--- /dev/null
++++ b/apps/api/tests/unit/totp.test.js
+@@ -0,0 +1,69 @@
++import { describe, expect, it } from 'vitest';
++import { base32Decode, base32Encode, generateSecret, hotp, otpauthUrl, totp, verifyTotp } from '../../src/modules/mfa/totp.js';
++
++// Khóa mẫu trong phụ lục RFC 4226 / RFC 6238: "12345678901234567890" (ASCII)
++const RFC_KEY = Buffer.from('12345678901234567890');
++const RFC_KEY_B32 = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
++
++describe('TOTP - RFC 6238 (unit)', () => {
++  it('HOTP khớp bộ giá trị kiểm thử của RFC 4226 (phụ lục D)', () => {
++    const expected = ['755224', '287082', '359152', '969429', '338314', '254676', '287922', '162583', '399871', '520489'];
++    expect(expected.map((_, counter) => hotp(RFC_KEY, counter))).toEqual(expected);
++  });
++
++  it('TOTP 8 chữ số khớp RFC 6238 (phụ lục B, SHA-1)', () => {
++    // T = 59s -> bước 1; T = 1111111109s -> bước 37037036; T = 20000000000s -> bước 666666666
++    expect(hotp(RFC_KEY, 1, 8)).toBe('94287082');
++    expect(hotp(RFC_KEY, 37037036, 8)).toBe('07081804');
++    expect(hotp(RFC_KEY, 666666666, 8)).toBe('65353130');
++  });
++
++  it('Base32 mã hóa / giải mã 2 chiều, đúng định dạng của Google Authenticator', () => {
++    expect(base32Encode(RFC_KEY)).toBe(RFC_KEY_B32);
++    expect(base32Decode(RFC_KEY_B32).equals(RFC_KEY)).toBe(true);
++    expect(base32Decode('gezd gnbv-gy3tqojq gezdgnbvgy3tqojq').equals(RFC_KEY)).toBe(true);
++  });
++
++  it('Khóa bí mật mới: 160 bit (32 ký tự Base32), mỗi lần 1 khóa khác', () => {
++    const a = generateSecret();
++    expect(a).toHaveLength(32);
++    expect(base32Decode(a).length).toBe(20);
++    expect(a === generateSecret()).toBe(false);
++  });
++
++  it('verifyTotp chấp nhận mã hiện tại và lệch ±1 bước (30 giây), từ chối lệch 2 bước', () => {
++    const now = 59_000; // bước 1
++    expect(verifyTotp(RFC_KEY_B32, hotp(RFC_KEY, 1), { nowMs: now })).toBe(1);
++    expect(verifyTotp(RFC_KEY_B32, hotp(RFC_KEY, 0), { nowMs: now })).toBe(0);
++    expect(verifyTotp(RFC_KEY_B32, hotp(RFC_KEY, 2), { nowMs: now })).toBe(2);
++    expect(verifyTotp(RFC_KEY_B32, hotp(RFC_KEY, 3), { nowMs: now })).toBeNull();
++  });
++
++  it('Chống dùng lại: mã của bước đã dùng (lastStep) hoặc cũ hơn bị từ chối', () => {
++    const now = 59_000;
++    expect(verifyTotp(RFC_KEY_B32, hotp(RFC_KEY, 1), { nowMs: now, lastStep: 1 })).toBeNull();
++    expect(verifyTotp(RFC_KEY_B32, hotp(RFC_KEY, 0), { nowMs: now, lastStep: 1 })).toBeNull();
++    expect(verifyTotp(RFC_KEY_B32, hotp(RFC_KEY, 2), { nowMs: now, lastStep: 1 })).toBe(2);
++  });
++
++  it('Mã sai định dạng (không đủ 6 số, có chữ) bị từ chối ngay', () => {
++    expect(verifyTotp(RFC_KEY_B32, '12345')).toBeNull();
++    expect(verifyTotp(RFC_KEY_B32, '12345a')).toBeNull();
++    expect(verifyTotp(RFC_KEY_B32, 123456)).toBeNull();
++  });
++
++  it('totp() của thời điểm hiện tại được verifyTotp chấp nhận', () => {
++    const secret = generateSecret();
++    expect(verifyTotp(secret, totp(secret)) === null).toBe(false);
++  });
++
++  it('otpauth:// có đủ secret, issuer, thuật toán để quét QR', () => {
++    const url = otpauthUrl({ issuer: 'PP Bookstore', account: 'admin@admin.com', secret: RFC_KEY_B32 });
++    expect(url.startsWith('otpauth://totp/PP%20Bookstore%3Aadmin%40admin.com?')).toBe(true);
++    const params = new URL(url).searchParams;
++    expect(params.get('secret')).toBe(RFC_KEY_B32);
++    expect(params.get('issuer')).toBe('PP Bookstore');
++    expect(params.get('digits')).toBe('6');
++    expect(params.get('period')).toBe('30');
++  });
++});
+diff --git a/apps/web/src/App.jsx b/apps/web/src/App.jsx
+index e5e32c7..d02597e 100644
+--- a/apps/web/src/App.jsx
++++ b/apps/web/src/App.jsx
+@@ -10,6 +10,7 @@ import ReviewsPage from './features/reviews/ReviewsPage.jsx';
+ import SettingsPage from './features/settings/SettingsPage.jsx';
+ import UsersPage from './features/users/UsersPage.jsx';
+ import VerifyPage from './features/verify/VerifyPage.jsx';
++import SecurityPage from './features/mfa/SecurityPage.jsx';
+ import AdminLayout, { ADMIN_PERMISSIONS } from './layouts/AdminLayout.jsx';
+ import AccountPage from './features/shop/AccountPage.jsx';
+ import BookDetailPage from './features/shop/BookDetailPage.jsx';
+@@ -84,6 +85,7 @@ export default function App() {
+           <Route path="books/trash" element={guard('BOOK_MANAGE', <TrashPage />)} />
+           <Route path="orders" element={guard('ORDER_MANAGE', <OrdersPage />)} />
+           <Route path="payments" element={guard('ORDER_MANAGE', <BankTransactionsPage />)} />
++          <Route path="security" element={<SecurityPage />} />
+         </Route>
+       </Route>
+ 
+diff --git a/apps/web/src/auth/AuthContext.jsx b/apps/web/src/auth/AuthContext.jsx
+index ac90bd6..19b9c0e 100644
+--- a/apps/web/src/auth/AuthContext.jsx
++++ b/apps/web/src/auth/AuthContext.jsx
+@@ -64,16 +64,50 @@ export function AuthProvider({ area = 'shop', children }) {
+     };
+   }, [loadCurrentUser]);
+ 
++  /**
++   * Bước 1: email + mật khẩu.
++   * - Không cần 2FA -> đăng nhập xong, trả thông tin tài khoản
++   * - Cần 2FA (Giai đoạn 6B) -> trả { mfa: { mfaRequired | mfaSetupRequired, mfaToken } }, CHƯA đăng nhập
++   */
+   const login = useCallback(
+     async (email, password) => {
+       // Khu khách gửi area=shop -> server từ chối tài khoản nhân viên (1036); khu quản trị dùng /auth/admin/token
+       const result = await api.post(authPaths().token, area === 'admin' ? { email, password } : { email, password, area: 'shop' });
++      if (!result.authenticated) return { mfa: result };
+       setAccessToken(result.token);
+       return loadCurrentUser();
+     },
+     [loadCurrentUser, area],
+   );
+ 
++  /** Bước 2: mã 6 số ({ code }) hoặc mã dự phòng ({ recoveryCode }) -> đăng nhập xong */
++  const verifyMfa = useCallback(
++    async (mfaToken, factor) => {
++      const result = await api.post(`${authPaths().mfa}/verify`, { mfaToken, ...factor });
++      setAccessToken(result.token);
++      await loadCurrentUser();
++      return result;
++    },
++    [loadCurrentUser],
++  );
++
++  /** ADMIN lần đầu: lấy mã QR để cài Google Authenticator */
++  const startRequiredMfaSetup = useCallback((mfaToken) => api.post(`${authPaths().mfa}/setup`, { mfaToken }), []);
++
++  /**
++   * ADMIN nhập mã đầu tiên -> server bật 2FA và cấp token. CHƯA chuyển trang ngay:
++   * trả { token, recoveryCodes } để hiện mã dự phòng, người dùng bấm "đã lưu" mới gọi acceptToken(token).
++   */
++  const activateRequiredMfa = useCallback((mfaToken, code) => api.post(`${authPaths().mfa}/activate`, { mfaToken, code }), []);
++
++  const acceptToken = useCallback(
++    async (token) => {
++      setAccessToken(token);
++      return loadCurrentUser();
++    },
++    [loadCurrentUser],
++  );
++
+   const logout = useCallback(async () => {
+     try {
+       await api.post(authPaths().logout);
+@@ -90,13 +124,17 @@ export function AuthProvider({ area = 'shop', children }) {
+       user,
+       status,
+       login,
++      verifyMfa,
++      startRequiredMfaSetup,
++      activateRequiredMfa,
++      acceptToken,
+       logout,
+       /** Tải lại thông tin tài khoản (sau khi sửa hồ sơ) */
+       reloadUser: loadCurrentUser,
+       /** ADMIN luôn được phép; vai trò khác cần có đúng permission (giống backend) */
+       hasPermission: (permission) => permissions.has('ROLE_ADMIN') || permissions.has(permission),
+     };
+-  }, [user, status, login, logout, loadCurrentUser]);
++  }, [user, status, login, verifyMfa, startRequiredMfaSetup, activateRequiredMfa, acceptToken, logout, loadCurrentUser]);
+ 
+   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+ }
+diff --git a/apps/web/src/features/mfa/MfaParts.jsx b/apps/web/src/features/mfa/MfaParts.jsx
+new file mode 100644
+index 0000000..d5c739f
+--- /dev/null
++++ b/apps/web/src/features/mfa/MfaParts.jsx
+@@ -0,0 +1,104 @@
++import { useState } from 'react';
++import MaterialIcon from '../../components/MaterialIcon.jsx';
++import Button from '../../components/ui/Button.jsx';
++import { inputClass, labelClass } from '../../components/ui/styles.js';
++
++/** Ô nhập mã 6 số: bàn phím số trên điện thoại, tự điền từ ứng dụng (autocomplete one-time-code) */
++export function CodeInput({ value, onChange, label = 'Mã 6 số trong ứng dụng xác thực', autoFocus = true }) {
++  return (
++    <label className="block">
++      <span className={labelClass}>{label}</span>
++      <input
++        className={`${inputClass} text-center font-mono text-xl tracking-[0.5em]`}
++        inputMode="numeric"
++        autoComplete="one-time-code"
++        pattern="[0-9]{6}"
++        maxLength={6}
++        placeholder="••••••"
++        required
++        autoFocus={autoFocus}
++        value={value}
++        onChange={(e) => onChange(e.target.value.replace(/\D/g, '').slice(0, 6))}
++      />
++    </label>
++  );
++}
++
++/** Khóa bí mật chia nhóm 4 ký tự cho dễ nhập tay */
++const groupSecret = (secret) => secret.match(/.{1,4}/g)?.join(' ') ?? secret;
++
++/** Bước quét QR: ảnh QR + khóa để nhập tay nếu không quét được */
++export function QrSetupPanel({ setup }) {
++  return (
++    <div className="space-y-3">
++      <ol className="list-decimal space-y-1 pl-5 text-sm text-slate-600">
++        <li>Cài ứng dụng Google Authenticator (hoặc Microsoft Authenticator) trên điện thoại.</li>
++        <li>Chọn “Thêm mã” → “Quét mã QR” và quét hình bên dưới.</li>
++        <li>Nhập mã 6 số ứng dụng hiện ra để xác nhận.</li>
++      </ol>
++      <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
++        <img src={setup.qrDataUrl} alt="Mã QR cài xác thực 2 lớp" width={160} height={160} className="rounded-lg bg-white p-1 ring-1 ring-slate-200" />
++        <div className="min-w-0 text-xs text-slate-500">
++          <p className="mb-1 font-semibold text-slate-700">Không quét được? Nhập khóa này:</p>
++          <code className="block font-mono text-sm break-words text-slate-900" data-testid="mfa-secret">
++            {groupSecret(setup.secret)}
++          </code>
++          <p className="mt-1">Loại: theo thời gian (TOTP), 6 chữ số, 30 giây.</p>
++        </div>
++      </div>
++    </div>
++  );
++}
++
++/** 10 mã dự phòng: chỉ hiện 1 lần, cho sao chép / tải về */
++export function RecoveryCodesPanel({ codes, onDone, doneLabel = 'Tôi đã lưu các mã này' }) {
++  const [copied, setCopied] = useState(false);
++  const text = codes.join('\n');
++
++  const copy = async () => {
++    try {
++      await navigator.clipboard.writeText(text);
++      setCopied(true);
++    } catch {
++      setCopied(false);
++    }
++  };
++
++  const download = () => {
++    const url = URL.createObjectURL(new Blob([`PP Bookstore - mã dự phòng xác thực 2 lớp\n\n${text}\n`], { type: 'text/plain' }));
++    const link = Object.assign(document.createElement('a'), { href: url, download: 'pp-bookstore-ma-du-phong.txt' });
++    link.click();
++    URL.revokeObjectURL(url);
++  };
++
++  return (
++    <div className="space-y-4">
++      <p className="flex gap-2 rounded-lg bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 ring-1 ring-amber-100">
++        <MaterialIcon className="text-[18px]">warning</MaterialIcon>
++        <span>
++          Lưu 10 mã dự phòng ở nơi an toàn. Mỗi mã dùng được <b>1 lần</b> khi bạn mất điện thoại. Các mã này chỉ hiện <b>lần này</b>.
++        </span>
++      </p>
++      <ul aria-label="Mã dự phòng" className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 font-mono text-sm text-slate-900">
++        {codes.map((code) => (
++          <li key={code} className="rounded-md bg-white px-2 py-1 text-center ring-1 ring-slate-200">
++            {code}
++          </li>
++        ))}
++      </ul>
++      <div className="flex flex-wrap gap-2">
++        <Button icon={copied ? 'check' : 'content_copy'} size="sm" onClick={copy}>
++          {copied ? 'Đã sao chép' : 'Sao chép'}
++        </Button>
++        <Button icon="download" size="sm" onClick={download}>
++          Tải file .txt
++        </Button>
++        {onDone ? (
++          <Button variant="primary" icon="task_alt" size="sm" className="ml-auto" onClick={onDone}>
++            {doneLabel}
++          </Button>
++        ) : null}
++      </div>
++    </div>
++  );
++}
+diff --git a/apps/web/src/features/mfa/SecurityPage.jsx b/apps/web/src/features/mfa/SecurityPage.jsx
+new file mode 100644
+index 0000000..747f119
+--- /dev/null
++++ b/apps/web/src/features/mfa/SecurityPage.jsx
+@@ -0,0 +1,14 @@
++import PageHeader from '../../components/ui/PageHeader.jsx';
++import TwoFactorCard from './TwoFactorCard.jsx';
++
++/** Khu quản trị > Bảo mật tài khoản: mọi nhân viên (ADMIN, STAFF) đều vào được */
++export default function SecurityPage() {
++  return (
++    <div className="space-y-6">
++      <PageHeader title="Bảo mật tài khoản" description="Xác thực 2 lớp bằng Google Authenticator cho tài khoản đang đăng nhập." />
++      <div className="max-w-2xl">
++        <TwoFactorCard />
++      </div>
++    </div>
++  );
++}
+diff --git a/apps/web/src/features/mfa/TwoFactorCard.jsx b/apps/web/src/features/mfa/TwoFactorCard.jsx
+new file mode 100644
+index 0000000..5a70bf5
+--- /dev/null
++++ b/apps/web/src/features/mfa/TwoFactorCard.jsx
+@@ -0,0 +1,218 @@
++import { useCallback, useEffect, useState } from 'react';
++import MaterialIcon from '../../components/MaterialIcon.jsx';
++import { useToast } from '../../components/Toast.jsx';
++import Button from '../../components/ui/Button.jsx';
++import Card from '../../components/ui/Card.jsx';
++import { inputClass, labelClass } from '../../components/ui/styles.js';
++import { errorMessage } from '../../lib/errors.js';
++import { formatDateTime } from '../../lib/format.js';
++import { mfaApi } from './mfaApi.js';
++import { CodeInput, QrSetupPanel, RecoveryCodesPanel } from './MfaParts.jsx';
++
++/**
++ * Thẻ "Xác thực 2 lớp" (Giai đoạn 6B) - trang Tài khoản (khách) và trang Bảo mật (quản trị).
++ * Trạng thái: idle -> setup (quét QR + nhập mã) -> codes (hiện 10 mã dự phòng) -> idle
++ *             idle (đã bật) -> regen (tạo lại mã dự phòng) | disable (tắt, cần mật khẩu + mã)
++ */
++export default function TwoFactorCard({ className = '' }) {
++  const toast = useToast();
++  const [status, setStatus] = useState(null);
++  const [mode, setMode] = useState('idle');
++  const [setup, setSetup] = useState(null);
++  const [codes, setCodes] = useState([]);
++  const [code, setCode] = useState('');
++  const [password, setPassword] = useState('');
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState('');
++
++  const load = useCallback(async () => {
++    try {
++      setStatus(await mfaApi.status());
++    } catch (err) {
++      setError(errorMessage(err));
++    }
++  }, []);
++
++  useEffect(() => {
++    load();
++  }, [load]);
++
++  const reset = (next = 'idle') => {
++    setMode(next);
++    setCode('');
++    setPassword('');
++    setError('');
++  };
++
++  const run = async (work) => {
++    setBusy(true);
++    setError('');
++    try {
++      await work();
++    } catch (err) {
++      setError(errorMessage(err));
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  const startSetup = () =>
++    run(async () => {
++      setSetup(await mfaApi.setup());
++      reset('setup');
++    });
++
++  const confirmSetup = (event) => {
++    event.preventDefault();
++    run(async () => {
++      const result = await mfaApi.enable(code);
++      setCodes(result.recoveryCodes);
++      setSetup(null);
++      reset('codes');
++      toast.success('Đã bật xác thực 2 lớp');
++    });
++  };
++
++  const regenerate = (event) => {
++    event.preventDefault();
++    run(async () => {
++      const result = await mfaApi.regenerateCodes(code);
++      setCodes(result.recoveryCodes);
++      reset('codes');
++      toast.success('Đã tạo 10 mã dự phòng mới, mã cũ hết hiệu lực');
++    });
++  };
++
++  const disable = (event) => {
++    event.preventDefault();
++    run(async () => {
++      await mfaApi.disable({ password, code });
++      reset('idle');
++      await load();
++      toast.success('Đã tắt xác thực 2 lớp');
++    });
++  };
++
++  const finishCodes = async () => {
++    setCodes([]);
++    reset('idle');
++    await load();
++  };
++
++  return (
++    <Card className={`p-6 ${className}`}>
++      <div className="mb-4 flex items-start justify-between gap-3">
++        <div>
++          <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
++            <MaterialIcon className="text-[22px] text-blue-600">shield_lock</MaterialIcon>
++            Xác thực 2 lớp
++          </h2>
++          <p className="text-sm text-slate-500">Đăng nhập cần thêm mã 6 số từ Google Authenticator trên điện thoại.</p>
++        </div>
++        {status ? (
++          <span
++            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${
++              status.enabled ? 'bg-emerald-50 text-emerald-700 ring-emerald-100' : 'bg-slate-100 text-slate-600 ring-slate-200'
++            }`}
++          >
++            {status.enabled ? 'Đang bật' : 'Chưa bật'}
++          </span>
++        ) : null}
++      </div>
++
++      {!status && !error ? <p className="text-sm text-slate-500">Đang tải...</p> : null}
++
++      {status && mode === 'idle' && !status.enabled ? (
++        <div className="space-y-3">
++          {status.required ? (
++            <p className="text-sm text-amber-700">Tài khoản ADMIN bắt buộc bật xác thực 2 lớp.</p>
++          ) : (
++            <p className="text-sm text-slate-600">Nên bật để kẻ gian không đăng nhập được dù biết mật khẩu của bạn.</p>
++          )}
++          <Button variant="primary" icon="qr_code_2" disabled={busy} onClick={startSetup}>
++            Bật xác thực 2 lớp
++          </Button>
++        </div>
++      ) : null}
++
++      {mode === 'setup' && setup ? (
++        <form onSubmit={confirmSetup} className="space-y-4">
++          <QrSetupPanel setup={setup} />
++          <CodeInput value={code} onChange={setCode} />
++          <div className="flex gap-2">
++            <Button type="submit" variant="primary" icon="verified_user" disabled={busy || code.length !== 6}>
++              Xác nhận và bật
++            </Button>
++            <Button variant="ghost" onClick={() => reset('idle')}>
++              Hủy
++            </Button>
++          </div>
++        </form>
++      ) : null}
++
++      {mode === 'codes' ? <RecoveryCodesPanel codes={codes} onDone={finishCodes} /> : null}
++
++      {status?.enabled && mode === 'idle' ? (
++        <div className="space-y-3 text-sm text-slate-600">
++          <p>
++            Bật từ: <b className="text-slate-900">{formatDateTime(status.enabledAt)}</b>
++          </p>
++          <p>
++            Mã dự phòng còn lại: <b className={status.recoveryCodesLeft <= 2 ? 'text-red-600' : 'text-slate-900'}>{status.recoveryCodesLeft}/10</b>
++          </p>
++          <div className="flex flex-wrap gap-2 pt-1">
++            <Button icon="autorenew" onClick={() => reset('regen')}>
++              Tạo lại mã dự phòng
++            </Button>
++            {status.required ? (
++              <span className="self-center text-xs text-slate-500">ADMIN bắt buộc dùng 2 lớp, không thể tắt.</span>
++            ) : (
++              <Button variant="danger-ghost" icon="gpp_bad" onClick={() => reset('disable')}>
++                Tắt xác thực 2 lớp
++              </Button>
++            )}
++          </div>
++        </div>
++      ) : null}
++
++      {mode === 'regen' ? (
++        <form onSubmit={regenerate} className="space-y-4">
++          <p className="text-sm text-slate-600">Nhập mã 6 số hiện tại để tạo 10 mã dự phòng mới. Các mã cũ sẽ hết hiệu lực.</p>
++          <CodeInput value={code} onChange={setCode} />
++          <div className="flex gap-2">
++            <Button type="submit" variant="primary" icon="autorenew" disabled={busy || code.length !== 6}>
++              Tạo mã mới
++            </Button>
++            <Button variant="ghost" onClick={() => reset('idle')}>
++              Hủy
++            </Button>
++          </div>
++        </form>
++      ) : null}
++
++      {mode === 'disable' ? (
++        <form onSubmit={disable} className="space-y-4">
++          <label className="block">
++            <span className={labelClass}>Mật khẩu hiện tại</span>
++            <input className={inputClass} type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
++          </label>
++          <CodeInput value={code} onChange={setCode} autoFocus={false} />
++          <div className="flex gap-2">
++            <Button type="submit" variant="danger" icon="gpp_bad" disabled={busy || code.length !== 6 || !password}>
++              Tắt xác thực 2 lớp
++            </Button>
++            <Button variant="ghost" onClick={() => reset('idle')}>
++              Hủy
++            </Button>
++          </div>
++        </form>
++      ) : null}
++
++      {error ? (
++        <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
++          {error}
++        </p>
++      ) : null}
++    </Card>
++  );
++}
+diff --git a/apps/web/src/features/mfa/mfaApi.js b/apps/web/src/features/mfa/mfaApi.js
+new file mode 100644
+index 0000000..a6098d9
+--- /dev/null
++++ b/apps/web/src/features/mfa/mfaApi.js
+@@ -0,0 +1,10 @@
++import { api } from '../../lib/api.js';
++
++/** Xác thực 2 lớp của CHÍNH tài khoản đang đăng nhập (Giai đoạn 6B). Dùng chung cho khu khách và khu quản trị. */
++export const mfaApi = {
++  status: () => api.get('/users/my-2fa'),
++  setup: () => api.post('/users/my-2fa/setup'),
++  enable: (code) => api.post('/users/my-2fa/enable', { code }),
++  disable: (body) => api.post('/users/my-2fa/disable', body),
++  regenerateCodes: (code) => api.post('/users/my-2fa/recovery-codes', { code }),
++};
+diff --git a/apps/web/src/features/shop/AccountPage.jsx b/apps/web/src/features/shop/AccountPage.jsx
+index f40ff0e..2f1ae3c 100644
+--- a/apps/web/src/features/shop/AccountPage.jsx
++++ b/apps/web/src/features/shop/AccountPage.jsx
+@@ -5,11 +5,12 @@ import Button from '../../components/ui/Button.jsx';
+ import Card from '../../components/ui/Card.jsx';
+ import { inputClass, labelClass } from '../../components/ui/styles.js';
+ import { errorMessage } from '../../lib/errors.js';
++import TwoFactorCard from '../mfa/TwoFactorCard.jsx';
+ import { shopApi } from './shopApi.js';
+ 
+ const blankToNull = (value) => (value.trim() === '' ? null : value.trim());
+ 
+-/** Hồ sơ cá nhân (tên, SĐT, địa chỉ mặc định khi đặt hàng) + đổi mật khẩu */
++/** Hồ sơ cá nhân (tên, SĐT, địa chỉ mặc định khi đặt hàng) + đổi mật khẩu + xác thực 2 lớp (6B) */
+ export default function AccountPage() {
+   const { user, reloadUser } = useAuth();
+   const toast = useToast();
+@@ -116,6 +117,8 @@ export default function AccountPage() {
+           </Button>
+         </form>
+       </Card>
++
++      <TwoFactorCard />
+     </div>
+   );
+ }
+diff --git a/apps/web/src/layouts/AdminLayout.jsx b/apps/web/src/layouts/AdminLayout.jsx
+index fffd89d..b58d990 100644
+--- a/apps/web/src/layouts/AdminLayout.jsx
++++ b/apps/web/src/layouts/AdminLayout.jsx
+@@ -34,6 +34,8 @@ const NAV_GROUPS = [
+     items: [
+       { to: '/admin/users', end: false, icon: 'group', label: 'Người dùng', permission: 'USER_MANAGE' },
+       { to: '/admin/settings', end: false, icon: 'settings', label: 'Cài đặt', permission: 'SETTINGS_MANAGE' },
++      // Giai đoạn 6B: mọi nhân viên tự quản lý xác thực 2 lớp của mình (permission null = ai vào khu quản trị cũng thấy)
++      { to: '/admin/security', end: false, icon: 'shield_lock', label: 'Bảo mật tài khoản', permission: null },
+     ],
+   },
+ ];
+@@ -44,6 +46,7 @@ export const ADMIN_PERMISSIONS = ['DASHBOARD_VIEW', 'BOOK_MANAGE', 'ORDER_MANAGE
+ const BREADCRUMBS = {
+   '/admin/users': ['Hệ thống', 'Người dùng'],
+   '/admin/settings': ['Hệ thống', 'Cài đặt'],
++  '/admin/security': ['Hệ thống', 'Bảo mật tài khoản'],
+   '/admin/dashboard': ['Thống kê', 'Tổng quan'],
+   '/admin/reviews': ['Khách hàng', 'Đánh giá'],
+   '/admin/books': ['Quản lý kho', 'Sách'],
+@@ -97,7 +100,7 @@ function Sidebar({ user, onLogout, collapsed, canSee }) {
+       </div>
+ 
+       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
+-        {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canSee(item.permission)) }))
++        {NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => !item.permission || canSee(item.permission)) }))
+           .filter((group) => group.items.length > 0)
+           .map((group) => (
+           <div key={group.label}>
+diff --git a/apps/web/src/lib/api.js b/apps/web/src/lib/api.js
+index adf0afa..d57ee96 100644
+--- a/apps/web/src/lib/api.js
++++ b/apps/web/src/lib/api.js
+@@ -25,8 +25,8 @@ let onSessionExpired = null;
+  */
+ let authArea = 'shop';
+ const AUTH_PATHS = {
+-  shop: { token: '/auth/token', refresh: '/auth/refresh', logout: '/auth/logout' },
+-  admin: { token: '/auth/admin/token', refresh: '/auth/admin/refresh', logout: '/auth/admin/logout' },
++  shop: { token: '/auth/token', refresh: '/auth/refresh', logout: '/auth/logout', mfa: '/auth/2fa' },
++  admin: { token: '/auth/admin/token', refresh: '/auth/admin/refresh', logout: '/auth/admin/logout', mfa: '/auth/admin/2fa' },
+ };
+ export const getAuthArea = () => authArea;
+ export const authPaths = () => AUTH_PATHS[authArea];
+diff --git a/apps/web/src/lib/errors.js b/apps/web/src/lib/errors.js
+index 2330c68..11cc9d6 100644
+--- a/apps/web/src/lib/errors.js
++++ b/apps/web/src/lib/errors.js
+@@ -29,6 +29,16 @@ const MESSAGES = {
+   1451: 'File import còn dòng lỗi, hãy sửa rồi thử lại',
+   1452: 'Ảnh phải là JPG, PNG hoặc WEBP và không quá 2MB',
+   1500: 'AI chưa sẵn sàng: hãy kiểm tra Ollama đang chạy và đã tải mô hình',
++  1023: 'Mật khẩu hiện tại không đúng',
++  // Xác thực 2 lớp (Giai đoạn 6B)
++  1801: 'Mã xác thực không đúng hoặc đã được dùng',
++  1802: 'Phiên xác thực 2 lớp đã hết hạn (5 phút), vui lòng đăng nhập lại',
++  1803: 'Bạn đã nhập sai mã quá 5 lần, vui lòng thử lại sau 15 phút',
++  1804: 'Tài khoản đã bật xác thực 2 lớp',
++  1805: 'Tài khoản chưa bật xác thực 2 lớp',
++  1806: 'Hãy tạo mã QR trước khi nhập mã xác nhận',
++  1807: 'Tài khoản ADMIN bắt buộc dùng xác thực 2 lớp, không thể tắt',
++  1808: 'Tài khoản ADMIN cần cài xác thực 2 lớp, vui lòng đăng nhập lại',
+   9999: 'Có lỗi không xác định, vui lòng thử lại',
+ };
+ 
+diff --git a/apps/web/src/pages/LoginPage.jsx b/apps/web/src/pages/LoginPage.jsx
+index 1b7951c..117b794 100644
+--- a/apps/web/src/pages/LoginPage.jsx
++++ b/apps/web/src/pages/LoginPage.jsx
+@@ -5,6 +5,7 @@ import MaterialIcon from '../components/MaterialIcon.jsx';
+ import Button from '../components/ui/Button.jsx';
+ import { inputClass, labelClass } from '../components/ui/styles.js';
+ import { errorMessage } from '../lib/errors.js';
++import MfaLoginStep from './MfaLoginStep.jsx';
+ 
+ const FEATURES = [
+   { icon: 'inventory_2', text: 'Quản lý kho sách, nhập/xuất Excel, JSON, XML' },
+@@ -48,6 +49,8 @@ export default function LoginPage({ area = 'shop' }) {
+   const [showPassword, setShowPassword] = useState(false);
+   const [submitting, setSubmitting] = useState(false);
+   const [error, setError] = useState('');
++  // Giai đoạn 6B: đúng mật khẩu nhưng cần thêm mã 2FA -> { mfaRequired | mfaSetupRequired, mfaToken }
++  const [challenge, setChallenge] = useState(null);
+ 
+   const from = location.state?.from;
+   if (status === 'authenticated') return <Navigate to={from ?? copy.home} replace />;
+@@ -57,7 +60,12 @@ export default function LoginPage({ area = 'shop' }) {
+     setSubmitting(true);
+     setError('');
+     try {
+-      await login(form.email.trim(), form.password);
++      const result = await login(form.email.trim(), form.password);
++      if (result?.mfa) {
++        setChallenge(result.mfa);
++        setForm((current) => ({ ...current, password: '' }));
++        return;
++      }
+       navigate(from ?? copy.home, { replace: true });
+     } catch (err) {
+       if (err.code === 1006) setError('Email hoặc mật khẩu không đúng');
+@@ -105,69 +113,80 @@ export default function LoginPage({ area = 'shop' }) {
+         <p className="relative text-sm text-blue-200">© PP Bookstore</p>
+       </div>
+ 
+-      {/* Form đăng nhập */}
++      {/* Form đăng nhập (bước 1) hoặc bước 2FA (bước 2) */}
+       <div className="flex items-center justify-center p-12">
+-        <form onSubmit={handleSubmit} className="w-full max-w-sm">
+-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{copy.title}</h1>
+-          <p className="mt-1 mb-8 text-sm text-slate-500">{copy.subtitle}</p>
++        {challenge ? (
++          <MfaLoginStep
++            challenge={challenge}
++            onDone={() => navigate(from ?? copy.home, { replace: true })}
++            onRestart={(message) => {
++              setChallenge(null);
++              setError(message);
++            }}
++          />
++        ) : (
++          <form onSubmit={handleSubmit} className="w-full max-w-sm">
++            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{copy.title}</h1>
++            <p className="mt-1 mb-8 text-sm text-slate-500">{copy.subtitle}</p>
+ 
+-          <label className="mb-4 block">
+-            <span className={labelClass}>Email</span>
+-            <input className={inputClass} type="email" autoComplete="username" placeholder="ban@vidu.com" required value={form.email} onChange={update('email')} />
+-          </label>
+-          <label className="mb-6 block">
+-            <span className={labelClass}>Mật khẩu</span>
+-            <span className="relative block">
+-              <input className={`${inputClass} pr-11`} type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={form.password} onChange={update('password')} />
+-              <button
+-                type="button"
+-                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700"
+-                onClick={() => setShowPassword((s) => !s)}
+-              >
+-                <MaterialIcon className="text-[20px]">{showPassword ? 'visibility_off' : 'visibility'}</MaterialIcon>
+-              </button>
+-            </span>
+-          </label>
++            <label className="mb-4 block">
++              <span className={labelClass}>Email</span>
++              <input className={inputClass} type="email" autoComplete="username" placeholder="ban@vidu.com" required value={form.email} onChange={update('email')} />
++            </label>
++            <label className="mb-6 block">
++              <span className={labelClass}>Mật khẩu</span>
++              <span className="relative block">
++                <input className={`${inputClass} pr-11`} type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={form.password} onChange={update('password')} />
++                <button
++                  type="button"
++                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
++                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700"
++                  onClick={() => setShowPassword((s) => !s)}
++                >
++                  <MaterialIcon className="text-[20px]">{showPassword ? 'visibility_off' : 'visibility'}</MaterialIcon>
++                </button>
++              </span>
++            </label>
+ 
+-          {error ? (
+-            <p role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">
+-              <MaterialIcon className="text-[18px]">error</MaterialIcon>
+-              {error === 'STAFF' ? (
+-                <span>
+-                  Tài khoản nhân viên không mua hàng ở cửa hàng.{' '}
+-                  <Link to="/admin/login" className="font-semibold underline">
+-                    Đăng nhập quản trị
+-                  </Link>
+-                </span>
+-              ) : (
+-                error
+-              )}
+-            </p>
+-          ) : null}
++            {error ? (
++              <p role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">
++                <MaterialIcon className="text-[18px]">error</MaterialIcon>
++                {error === 'STAFF' ? (
++                  <span>
++                    Tài khoản nhân viên không mua hàng ở cửa hàng.{' '}
++                    <Link to="/admin/login" className="font-semibold underline">
++                      Đăng nhập quản trị
++                    </Link>
++                  </span>
++                ) : (
++                  error
++                )}
++              </p>
++            ) : null}
+ 
+-          <Button type="submit" variant="primary" icon="login" disabled={submitting} className="w-full">
+-            {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+-          </Button>
+-          {area === 'admin' ? (
+-            <p className="mt-5 text-center text-sm text-slate-500">
+-              <Link to="/" className="hover:text-blue-600">
+-                Về cửa hàng
+-              </Link>
+-            </p>
+-          ) : (
+-            <p className="mt-5 text-center text-sm text-slate-500">
+-              Chưa có tài khoản?{' '}
+-              <Link to="/register" className="font-semibold text-blue-600 hover:underline">
+-                Đăng ký
+-              </Link>
+-              {' · '}
+-              <Link to="/" className="hover:text-blue-600">
+-                Về cửa hàng
+-              </Link>
+-            </p>
+-          )}
+-        </form>
++            <Button type="submit" variant="primary" icon="login" disabled={submitting} className="w-full">
++              {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
++            </Button>
++            {area === 'admin' ? (
++              <p className="mt-5 text-center text-sm text-slate-500">
++                <Link to="/" className="hover:text-blue-600">
++                  Về cửa hàng
++                </Link>
++              </p>
++            ) : (
++              <p className="mt-5 text-center text-sm text-slate-500">
++                Chưa có tài khoản?{' '}
++                <Link to="/register" className="font-semibold text-blue-600 hover:underline">
++                  Đăng ký
++                </Link>
++                {' · '}
++                <Link to="/" className="hover:text-blue-600">
++                  Về cửa hàng
++                </Link>
++              </p>
++            )}
++          </form>
++        )}
+       </div>
+     </div>
+   );
+diff --git a/apps/web/src/pages/MfaLoginStep.jsx b/apps/web/src/pages/MfaLoginStep.jsx
+new file mode 100644
+index 0000000..eb0dcba
+--- /dev/null
++++ b/apps/web/src/pages/MfaLoginStep.jsx
+@@ -0,0 +1,153 @@
++import { useEffect, useState } from 'react';
++import { useAuth } from '../auth/AuthContext.jsx';
++import MaterialIcon from '../components/MaterialIcon.jsx';
++import Button from '../components/ui/Button.jsx';
++import { inputClass, labelClass } from '../components/ui/styles.js';
++import { CodeInput, QrSetupPanel, RecoveryCodesPanel } from '../features/mfa/MfaParts.jsx';
++import { errorMessage } from '../lib/errors.js';
++
++/**
++ * Bước 2 của đăng nhập (Giai đoạn 6B), hiện sau khi đúng email + mật khẩu:
++ * - challenge.mfaRequired     : nhập mã 6 số (hoặc mã dự phòng)
++ * - challenge.mfaSetupRequired: ADMIN chưa cài -> quét QR, nhập mã đầu tiên, lưu 10 mã dự phòng rồi mới vào
++ * onDone() : đăng nhập xong; onRestart(message): vé hết hạn / bấm quay lại -> về bước mật khẩu
++ */
++export default function MfaLoginStep({ challenge, onDone, onRestart }) {
++  const { verifyMfa, startRequiredMfaSetup, activateRequiredMfa, acceptToken } = useAuth();
++  const setupMode = Boolean(challenge.mfaSetupRequired);
++  const [setup, setSetup] = useState(null);
++  const [useRecovery, setUseRecovery] = useState(false);
++  const [code, setCode] = useState('');
++  const [recoveryCode, setRecoveryCode] = useState('');
++  const [issued, setIssued] = useState(null); // { token, recoveryCodes } sau khi ADMIN cài xong
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState('');
++
++  const fail = (err) => {
++    if (err.code === 1802) onRestart(errorMessage(err));
++    else setError(errorMessage(err));
++  };
++
++  // ADMIN chưa cài 2FA: tạo mã QR ngay khi vào bước này
++  useEffect(() => {
++    if (!setupMode) return;
++    let cancelled = false;
++    startRequiredMfaSetup(challenge.mfaToken)
++      .then((result) => !cancelled && setSetup(result))
++      .catch((err) => !cancelled && fail(err));
++    return () => {
++      cancelled = true;
++    };
++  }, [setupMode, challenge.mfaToken]);
++
++  const submit = async (event) => {
++    event.preventDefault();
++    setBusy(true);
++    setError('');
++    try {
++      if (setupMode) {
++        setIssued(await activateRequiredMfa(challenge.mfaToken, code));
++      } else {
++        await verifyMfa(challenge.mfaToken, useRecovery ? { recoveryCode: recoveryCode.trim() } : { code });
++        onDone();
++      }
++    } catch (err) {
++      fail(err);
++      setCode('');
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  const enterAfterCodes = async () => {
++    setBusy(true);
++    try {
++      await acceptToken(issued.token);
++      onDone();
++    } catch (err) {
++      fail(err);
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  const title = issued ? 'Lưu mã dự phòng' : setupMode ? 'Cài xác thực 2 lớp' : 'Xác thực 2 lớp';
++  const subtitle = issued
++    ? 'Đã bật xác thực 2 lớp cho tài khoản của bạn.'
++    : setupMode
++      ? 'Tài khoản ADMIN bắt buộc dùng xác thực 2 lớp. Cài 1 lần, các lần sau chỉ cần nhập mã.'
++      : useRecovery
++        ? 'Nhập 1 trong 10 mã dự phòng bạn đã lưu khi bật xác thực 2 lớp.'
++        : 'Mở ứng dụng Google Authenticator và nhập mã 6 số của PP Bookstore.';
++
++  return (
++    <div className="w-full max-w-md">
++      <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100">
++        <MaterialIcon fill>{issued ? 'key' : 'shield_lock'}</MaterialIcon>
++      </span>
++      <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
++      <p className="mt-1 mb-6 text-sm text-slate-500">{subtitle}</p>
++
++      {issued ? (
++        <RecoveryCodesPanel codes={issued.recoveryCodes} onDone={enterAfterCodes} doneLabel="Đã lưu, vào trang quản trị" />
++      ) : (
++        <form onSubmit={submit} className="space-y-4">
++          {setupMode ? setup ? <QrSetupPanel setup={setup} /> : <p className="text-sm text-slate-500">Đang tạo mã QR...</p> : null}
++
++          {!setupMode && useRecovery ? (
++            <label className="block">
++              <span className={labelClass}>Mã dự phòng</span>
++              <input
++                className={`${inputClass} text-center font-mono tracking-widest uppercase`}
++                placeholder="XXXXX-XXXXX"
++                autoComplete="off"
++                required
++                autoFocus
++                maxLength={20}
++                value={recoveryCode}
++                onChange={(e) => setRecoveryCode(e.target.value)}
++              />
++            </label>
++          ) : (
++            <CodeInput value={code} onChange={setCode} />
++          )}
++
++          {error ? (
++            <p role="alert" className="flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">
++              <MaterialIcon className="text-[18px]">error</MaterialIcon>
++              {error}
++            </p>
++          ) : null}
++
++          <Button
++            type="submit"
++            variant="primary"
++            icon="verified_user"
++            className="w-full"
++            disabled={busy || (setupMode && !setup) || (useRecovery ? recoveryCode.trim().length < 10 : code.length !== 6)}
++          >
++            {busy ? 'Đang kiểm tra...' : setupMode ? 'Xác nhận và bật' : 'Xác nhận'}
++          </Button>
++
++          <div className="flex items-center justify-between text-sm">
++            <button type="button" className="text-slate-500 hover:text-blue-600" onClick={() => onRestart('')}>
++              ← Đăng nhập lại
++            </button>
++            {!setupMode ? (
++              <button
++                type="button"
++                className="font-semibold text-blue-600 hover:underline"
++                onClick={() => {
++                  setUseRecovery((v) => !v);
++                  setError('');
++                }}
++              >
++                {useRecovery ? 'Dùng mã 6 số' : 'Mất điện thoại? Dùng mã dự phòng'}
++              </button>
++            ) : null}
++          </div>
++        </form>
++      )}
++    </div>
++  );
++}
+diff --git a/apps/web/tests/features/TwoFactorCard.test.jsx b/apps/web/tests/features/TwoFactorCard.test.jsx
+new file mode 100644
+index 0000000..2f6483e
+--- /dev/null
++++ b/apps/web/tests/features/TwoFactorCard.test.jsx
+@@ -0,0 +1,67 @@
++import { fireEvent, render, screen, waitFor } from '@testing-library/react';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++import { ToastProvider } from '../../src/components/Toast.jsx';
++import TwoFactorCard from '../../src/features/mfa/TwoFactorCard.jsx';
++import { mfaApi } from '../../src/features/mfa/mfaApi.js';
++
++vi.mock('../../src/features/mfa/mfaApi.js', () => ({
++  mfaApi: { status: vi.fn(), setup: vi.fn(), enable: vi.fn(), disable: vi.fn(), regenerateCodes: vi.fn() },
++}));
++
++const renderCard = () =>
++  render(
++    <ToastProvider>
++      <TwoFactorCard />
++    </ToastProvider>,
++  );
++
++const codes = Array.from({ length: 10 }, (_, i) => `CCCCC-DDDD${i}`);
++
++describe('Giai đoạn 6B - thẻ Xác thực 2 lớp', () => {
++  beforeEach(() => vi.clearAllMocks());
++
++  it('Chưa bật: bật -> quét QR -> nhập mã -> hiện 10 mã dự phòng -> trạng thái Đang bật', async () => {
++    mfaApi.status
++      .mockResolvedValueOnce({ enabled: false, required: false, enabledAt: null, recoveryCodesLeft: 0 })
++      .mockResolvedValueOnce({ enabled: true, required: false, enabledAt: '2027-01-02T03:04:05Z', recoveryCodesLeft: 10 });
++    mfaApi.setup.mockResolvedValue({ secret: 'ABCDEFGHABCDEFGH', qrDataUrl: 'data:image/png;base64,QR', otpauthUrl: 'otpauth://x' });
++    mfaApi.enable.mockResolvedValue({ recoveryCodes: codes });
++    renderCard();
++
++    fireEvent.click(await screen.findByRole('button', { name: 'Bật xác thực 2 lớp' }));
++    expect(await screen.findByRole('img', { name: 'Mã QR cài xác thực 2 lớp' })).toBeInTheDocument();
++    fireEvent.change(screen.getByLabelText('Mã 6 số trong ứng dụng xác thực'), { target: { value: '246810' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và bật' }));
++
++    expect(await screen.findByRole('list', { name: 'Mã dự phòng' })).toBeInTheDocument();
++    expect(mfaApi.enable).toHaveBeenCalledWith('246810');
++    fireEvent.click(screen.getByRole('button', { name: 'Tôi đã lưu các mã này' }));
++    expect(await screen.findByText('Đang bật')).toBeInTheDocument();
++    expect(screen.getByText('10/10')).toBeInTheDocument();
++  });
++
++  it('ADMIN: không có nút tắt, chỉ tạo lại mã dự phòng', async () => {
++    mfaApi.status.mockResolvedValue({ enabled: true, required: true, enabledAt: '2027-01-02T03:04:05Z', recoveryCodesLeft: 2 });
++    renderCard();
++    expect(await screen.findByText('ADMIN bắt buộc dùng 2 lớp, không thể tắt.')).toBeInTheDocument();
++    expect(screen.queryByRole('button', { name: 'Tắt xác thực 2 lớp' })).not.toBeInTheDocument();
++    expect(screen.getByText('2/10')).toHaveClass('text-red-600');
++  });
++
++  it('STAFF / khách tắt 2FA: cần mật khẩu + mã; sai mật khẩu hiện lỗi', async () => {
++    mfaApi.status.mockResolvedValue({ enabled: true, required: false, enabledAt: '2027-01-02T03:04:05Z', recoveryCodesLeft: 10 });
++    mfaApi.disable.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 1023 })).mockResolvedValueOnce(undefined);
++    renderCard();
++
++    fireEvent.click(await screen.findByRole('button', { name: 'Tắt xác thực 2 lớp' }));
++    fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'), { target: { value: 'Secret123' } });
++    fireEvent.change(screen.getByLabelText('Mã 6 số trong ứng dụng xác thực'), { target: { value: '135790' } });
++    const submit = screen.getAllByRole('button', { name: 'Tắt xác thực 2 lớp' }).at(-1);
++    fireEvent.click(submit);
++    expect(await screen.findByRole('alert')).toHaveTextContent('Mật khẩu hiện tại không đúng');
++    expect(mfaApi.disable).toHaveBeenCalledWith({ password: 'Secret123', code: '135790' });
++
++    fireEvent.click(screen.getAllByRole('button', { name: 'Tắt xác thực 2 lớp' }).at(-1));
++    await waitFor(() => expect(mfaApi.disable).toHaveBeenCalledTimes(2));
++  });
++});
+diff --git a/apps/web/tests/pages/LoginPage.test.jsx b/apps/web/tests/pages/LoginPage.test.jsx
+index f7740ef..ed0ce66 100644
+--- a/apps/web/tests/pages/LoginPage.test.jsx
++++ b/apps/web/tests/pages/LoginPage.test.jsx
+@@ -3,7 +3,14 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+ import { beforeEach, describe, expect, it, vi } from 'vitest';
+ import LoginPage from '../../src/pages/LoginPage.jsx';
+ 
+-const auth = { status: 'anonymous', login: vi.fn() };
++const auth = {
++  status: 'anonymous',
++  login: vi.fn(),
++  verifyMfa: vi.fn(),
++  startRequiredMfaSetup: vi.fn(),
++  activateRequiredMfa: vi.fn(),
++  acceptToken: vi.fn(),
++};
+ vi.mock('../../src/auth/AuthContext.jsx', () => ({ useAuth: () => auth }));
+ 
+ function Where() {
+@@ -30,7 +37,7 @@ const apiError = (code) => Object.assign(new Error('x'), { code });
+ 
+ describe('Giai đoạn 7A - 2 trang đăng nhập riêng', () => {
+   beforeEach(() => {
+-    auth.login.mockReset();
++    Object.values(auth).forEach((fn) => typeof fn === 'function' && fn.mockReset());
+   });
+ 
+   it('Trang khách: nhân viên bị chỉ sang trang đăng nhập quản trị (1036)', async () => {
+@@ -53,4 +60,75 @@ describe('Giai đoạn 7A - 2 trang đăng nhập riêng', () => {
+     fireEvent.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin'));
+   });
++
++  it('Giai đoạn 6B: đã bật 2FA -> hiện bước nhập mã 6 số, đúng mã mới vào trang', async () => {
++    auth.login.mockResolvedValue({ mfa: { mfaRequired: true, mfaToken: 'ticket-1' } });
++    auth.verifyMfa.mockRejectedValueOnce(apiError(1801)).mockResolvedValueOnce({ authenticated: true });
++    renderLogin('shop', '/login');
++    submit();
++
++    const codeInput = await screen.findByLabelText('Mã 6 số trong ứng dụng xác thực');
++    expect(screen.getByRole('heading', { name: 'Xác thực 2 lớp' })).toBeInTheDocument();
++    const confirm = screen.getByRole('button', { name: 'Xác nhận' });
++    expect(confirm).toBeDisabled();
++
++    fireEvent.change(codeInput, { target: { value: '12a34 56' } }); // chỉ giữ chữ số
++    expect(codeInput).toHaveValue('123456');
++    fireEvent.click(confirm);
++    expect(await screen.findByRole('alert')).toHaveTextContent('Mã xác thực không đúng');
++    expect(auth.verifyMfa).toHaveBeenCalledWith('ticket-1', { code: '123456' });
++
++    fireEvent.change(screen.getByLabelText('Mã 6 số trong ứng dụng xác thực'), { target: { value: '654321' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
++    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/'));
++  });
++
++  it('Giai đoạn 6B: dùng mã dự phòng thay cho mã 6 số', async () => {
++    auth.login.mockResolvedValue({ mfa: { mfaRequired: true, mfaToken: 'ticket-2' } });
++    auth.verifyMfa.mockResolvedValue({ authenticated: true, recoveryCodesLeft: 9 });
++    renderLogin('admin', '/admin/login');
++    submit();
++
++    fireEvent.click(await screen.findByRole('button', { name: 'Mất điện thoại? Dùng mã dự phòng' }));
++    fireEvent.change(screen.getByLabelText('Mã dự phòng'), { target: { value: 'ABCDE-FGH23' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
++    await waitFor(() => expect(auth.verifyMfa).toHaveBeenCalledWith('ticket-2', { recoveryCode: 'ABCDE-FGH23' }));
++    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin'));
++  });
++
++  it('Giai đoạn 6B: ADMIN lần đầu phải quét QR, nhập mã, lưu 10 mã dự phòng rồi mới vào', async () => {
++    auth.login.mockResolvedValue({ mfa: { mfaSetupRequired: true, mfaToken: 'ticket-setup' } });
++    auth.startRequiredMfaSetup.mockResolvedValue({ secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', qrDataUrl: 'data:image/png;base64,AAA', otpauthUrl: 'otpauth://x' });
++    const codes = Array.from({ length: 10 }, (_, i) => `AAAAA-BBBB${i}`);
++    auth.activateRequiredMfa.mockResolvedValue({ token: 'access-1', recoveryCodes: codes });
++    auth.acceptToken.mockResolvedValue({ email: 'admin@pp.vn' });
++    renderLogin('admin', '/admin/login');
++    submit();
++
++    expect(await screen.findByRole('img', { name: 'Mã QR cài xác thực 2 lớp' })).toHaveAttribute('src', 'data:image/png;base64,AAA');
++    expect(screen.getByTestId('mfa-secret')).toHaveTextContent('GEZD GNBV GY3T');
++    expect(auth.startRequiredMfaSetup).toHaveBeenCalledWith('ticket-setup');
++
++    fireEvent.change(screen.getByLabelText('Mã 6 số trong ứng dụng xác thực'), { target: { value: '111222' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận và bật' }));
++
++    const list = await screen.findByRole('list', { name: 'Mã dự phòng' });
++    expect(list.querySelectorAll('li')).toHaveLength(10);
++    expect(auth.acceptToken).not.toHaveBeenCalled(); // chưa vào trang khi chưa xác nhận đã lưu mã
++
++    fireEvent.click(screen.getByRole('button', { name: 'Đã lưu, vào trang quản trị' }));
++    await waitFor(() => expect(auth.acceptToken).toHaveBeenCalledWith('access-1'));
++    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin'));
++  });
++
++  it('Giai đoạn 6B: vé 2FA hết hạn (1802) -> quay về bước mật khẩu và báo lỗi', async () => {
++    auth.login.mockResolvedValue({ mfa: { mfaRequired: true, mfaToken: 'old' } });
++    auth.verifyMfa.mockRejectedValue(apiError(1802));
++    renderLogin('shop', '/login');
++    submit();
++    fireEvent.change(await screen.findByLabelText('Mã 6 số trong ứng dụng xác thực'), { target: { value: '123456' } });
++    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
++    expect(await screen.findByRole('alert')).toHaveTextContent('hết hạn');
++    expect(screen.getByRole('heading', { name: 'Chào mừng trở lại' })).toBeInTheDocument();
++  });
+ });
+diff --git a/docs/HUONG-DAN-CHAY-VA-DEMO.md b/docs/HUONG-DAN-CHAY-VA-DEMO.md
+new file mode 100644
+index 0000000..5c30aed
+--- /dev/null
++++ b/docs/HUONG-DAN-CHAY-VA-DEMO.md
+@@ -0,0 +1,203 @@
++# PP Bookstore: hướng dẫn chạy và kịch bản demo
++
++Tài liệu dùng cho buổi demo / vấn đáp. Tất cả lệnh chạy ở **thư mục gốc `web-project`** trên macOS. Mỗi dòng lệnh chạy riêng.
++
++## 1. Thành phần hệ thống
++
++| Thành phần | Công nghệ | Địa chỉ |
++|---|---|---|
++| Web (khách + quản trị) | React 19 + Vite + Tailwind 4 | http://localhost:5173 |
++| API | Node.js (Express 5, JavaScript ES Modules) | http://localhost:8080, Swagger: http://localhost:8080/api/docs |
++| Database | MySQL 8 trong Docker (`np-mysql`) | cổng 3307 |
++| Blockchain | Anvil (Foundry) trong Docker (`np-chain`), chainId 31337 | http://127.0.0.1:8545 |
++| Smart contract | `InvoiceRegistry` (hóa đơn điện tử), `OrderPayment` (thanh toán ETH, giữ tiền) | Solidity 0.8.24, Hardhat 2 |
++| Ví | MetaMask trên Chrome | — |
++
++Các trang chính:
++
++| Trang | Ai dùng |
++|---|---|
++| `/` cửa hàng, `/login`, `/register`, `/cart`, `/checkout`, `/orders` | Khách hàng |
++| `/admin/login`, `/admin/...` (đơn hàng, giao dịch ngân hàng, cài đặt...) | ADMIN / STAFF (phiên đăng nhập riêng) |
++| `/verify` | Ai cũng dùng được, không cần đăng nhập |
++
++## 2. Cài đặt lần đầu
++
++**Cần có:**
++- Node.js 22 qua nvm.
++- Docker Desktop đang chạy.
++- Chrome có cài MetaMask.
++
++```bash
++nvm install 22
++nvm use                     # đọc file .nvmrc -> Node 22 (Hardhat không hỗ trợ Node 20)
++nvm alias default 22        # Terminal mới mở cũng dùng Node 22
++```
++
++**Cấu hình** (file `.env` không bao giờ được commit):
++```bash
++cp .env.example .env                     # sửa MYSQL_ROOT_PASSWORD, DB_PASSWORD
++cp apps/api/.env.example apps/api/.env
++openssl rand -hex 64                     # dán kết quả vào JWT_SECRET trong apps/api/.env
++```
++
++**Cài thư viện:**
++```bash
++npm --prefix apps/api install
++npm --prefix apps/web install
++npm --prefix apps/chain install
++```
++
++**Database:**
++```bash
++npm run db:up
++npm run db:check            # số bảng / số dòng phải khớp cột "mong_doi"
++npm run db:migrate          # chạy migrations 001 -> 011
++```
++
++**Blockchain + contract** (chain lưu dữ liệu bền trong volume Docker, nên chỉ deploy 1 lần):
++```bash
++npm run chain:up
++npm run chain:deploy           # in ra INVOICE_CONTRACT_ADDRESS=0x...
++npm run chain:deploy:payment   # in ra PAYMENT_CONTRACT_ADDRESS=0x...
++```
++Dán 2 dòng địa chỉ in ra vào `apps/api/.env`.
++
++**Webhook giả lập VietQR** (tùy chọn): tạo secret bằng `openssl rand -hex 32`, rồi điền vào `SEPAY_WEBHOOK_SECRET` trong `apps/api/.env`.
++
++**MetaMask:**
++1. Thêm mạng thủ công:
++   - Tên mạng: `Anvil local`
++   - RPC: `http://127.0.0.1:8545`
++   - Chain ID: `31337`
++   - Ký hiệu: `ETH`
++2. Nhập tài khoản bằng khóa riêng của **ví test số 1 của Anvil** (khóa công khai trong tài liệu Anvil, có sẵn 10.000 ETH giả):
++   ```
++   0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d
++   ```
++   Địa chỉ ví: `0x70997970C51812dc3A010C7d01b50e0d17dc79C8`.
++3. **Không** dùng ví số 0 (`0xf39F…2266`) làm ví khách. Ví đó là ví cửa hàng: chủ 2 contract và là ví ký báo giá.
++
++## 3. Mỗi lần chạy
++
++Mở Docker Desktop, sau đó:
++```bash
++npm run db:up
++npm run chain:up
++npm run dev:api        # Terminal 1
++npm run dev:web        # Terminal 2
++```
++
++**Tài khoản demo:**
++
++| Vai trò | Email | Mật khẩu | Đăng nhập tại |
++|---|---|---|---|
++| Khách hàng | `a@gmail.com` | `123456` | `/login` |
++| Quản trị | `admin@admin.com` | `12345678` | `/admin/login` |
++
++Khách và quản trị dùng 2 phiên riêng, nên mở 2 tab trong cùng 1 trình duyệt được.
++
++**Xác thực 2 lớp (2FA):**
++- Tài khoản **ADMIN bắt buộc** 2FA. Lần đầu đăng nhập `/admin/login`: quét mã QR bằng Google Authenticator trên điện thoại, nhập mã 6 số, lưu 10 mã dự phòng. Các lần sau: mật khẩu + mã 6 số.
++- STAFF và khách tự bật / tắt: khách ở trang **Tài khoản**, nhân viên ở **Hệ thống → Bảo mật tài khoản**.
++- Mất điện thoại: dùng 1 mã dự phòng ở bước nhập mã. Hết mã dự phòng: `npm run mfa:reset -- admin@admin.com` (gỡ 2FA, lần đăng nhập sau cài lại).
++
++**Lưu ý:** sửa `apps/api/.env` thì phải dừng `dev:api` (Ctrl+C) và chạy lại.
++
++## 4. Kiểm thử tự động
++
++```bash
++npm run test:chain     # 32 passing: InvoiceRegistry 15 + OrderPayment 17 (Hardhat, chain trong bộ nhớ)
++npm run test:api       # 104 unit + 109 integration (Vitest + Supertest, cần MySQL đang chạy)
++npm run test:web       # 91 test (Vitest + Testing Library)
++```
++Test API dùng chain giả lập, không ghi dữ liệu rác lên chain Anvil.
++
++## 5. Kịch bản demo (khoảng 15 phút)
++
++**Chuẩn bị:**
++- Tab 1: khách đăng nhập tại `/login`.
++- Tab 2: quản trị đăng nhập tại `/admin/login`.
++- MetaMask: mạng **Anvil local**, tài khoản ví test số 1.
++
++### Bước 1: Smart contract và kiểm thử
++1. Mở `apps/chain/contracts/InvoiceRegistry.sol` và `OrderPayment.sol`, giới thiệu ngắn hai contract.
++2. Chạy `npm run test:chain`, chỉ vào các ca kiểm thử bảo mật:
++   - chữ ký giả hoặc chữ ký "biến dạng";
++   - báo giá quá hạn;
++   - trả sai số tiền;
++   - người lạ gọi hàm của chủ shop;
++   - không rút được tiền đang giữ.
++
++### Bước 2: Thanh toán ETH qua MetaMask (luồng chính của môn Blockchain)
++1. **Tab khách:** thêm sách vào giỏ → Đặt hàng → chọn **Ví MetaMask (ETH)**.
++2. Ở trang đơn: bấm **Kết nối MetaMask**, chọn ví test số 1. Web hiện số ETH theo tỉ giá demo trong Cài đặt (1 ETH = 1.000.000.000 đ).
++   - Giải thích: server **ký báo giá bằng ECDSA (secp256k1, chuẩn EIP-191)**. Báo giá gắn với chain, contract, mã đơn, ví khách, số wei và hạn 15 phút.
++3. Bấm **Thanh toán bằng MetaMask**, rồi **Xác nhận** trong MetaMask. Contract tự kiểm chữ ký bằng `ecrecover`, kiểm số tiền và hạn báo giá, rồi giữ tiền.
++4. Vài giây sau đơn tự chuyển sang **Đã thanh toán + Đã xác nhận**; khung "Thanh toán ETH" hiện **Contract đang giữ tiền** và mã giao dịch.
++   - Giải thích: API **tự đọc trạng thái trên contract**, không tin dữ liệu trình duyệt gửi lên.
++5. Xem giao dịch trên chain (copy mã giao dịch từ trang đơn):
++   ```bash
++   docker exec np-chain cast receipt <mã giao dịch> --rpc-url http://127.0.0.1:8545
++   ```
++
++### Bước 3: Hoàn thành đơn → hóa đơn lên blockchain + giải ngân
++1. **Tab quản trị:** Đơn hàng → mở đơn vừa trả → **Đang giao** → **Hoàn thành**.
++2. Khi đơn chuyển sang Hoàn thành, hệ thống:
++   - tạo **PDF hóa đơn bản chốt** (có mã QR xác thực);
++   - ghi **SHA-256 của PDF** lên `InvoiceRegistry`, xem ở khung Blockchain trong chi tiết đơn;
++   - gọi `releasePayment` để giải ngân tiền ETH cho shop. Khung Thanh toán ETH chuyển sang "Đã giải ngân cho shop".
++3. Đọc trực tiếp trên contract (thay `DH-XXXXXXXX` bằng mã đơn, `<PAYMENT_CONTRACT_ADDRESS>` lấy trong `apps/api/.env`):
++   ```bash
++   KEY=$(docker exec np-chain cast keccak "DH-XXXXXXXX")
++   docker exec np-chain cast call <PAYMENT_CONTRACT_ADDRESS> "getPayment(bytes32)(uint8,address,uint256,uint64)" $KEY --rpc-url http://127.0.0.1:8545
++   ```
++   Số đầu tiên là trạng thái: 1 = đang giữ, 2 = đã giải ngân, 3 = đã hoàn tiền.
++
++### Bước 4: Xác thực hóa đơn công khai (blockchain + AI)
++1. **Tab khách:** mở đơn → **Tải hóa đơn PDF**.
++2. Mở `/verify` (không cần đăng nhập), kéo file PDF vào:
++   - File gốc → **Hóa đơn hợp lệ**. Trình duyệt tự tính SHA-256 rồi so với mã băm trên chain.
++   - Sửa bất kỳ chữ nào trong PDF rồi kiểm lại → **File không khớp với bản gốc**.
++   - Chụp ảnh hóa đơn rồi tải ảnh lên → **AI OCR** (Tesseract, chạy ngay trong trình duyệt) đọc **mã đơn + tổng tiền** trên ảnh và đối chiếu với dữ liệu trên blockchain.
++   - Quét mã QR trên hóa đơn bằng điện thoại → mở đúng trang xác thực của đơn. Điện thoại phải truy cập được web.
++
++### Bước 5: Hủy đơn / thu hồi → hoàn tiền on-chain
++1. Đặt 1 đơn ETH mới và trả tiền như bước 2. Ở tab khách bấm **Hủy đơn hàng**. Contract gọi `refundPayment`, ETH về đúng ví khách; đơn chuyển "Đã hoàn tiền", có mã giao dịch hoàn tiền.
++2. (Chỉ ADMIN) Mở đơn đã Hoàn thành ở bước 3 → **Thu hồi hóa đơn** kèm lý do:
++   - InvoiceRegistry ghi thêm giao dịch thu hồi (dữ liệu cũ không bị xóa);
++   - kiểm lại PDF ở `/verify` → **Đúng file gốc nhưng hóa đơn đã bị thu hồi**;
++   - tiền ETH được hoàn từ số dư đã giải ngân của shop.
++
++### Bước 6 (tùy chọn): Chuyển khoản VietQR tự xác nhận (giả lập)
++1. Đặt đơn **Chuyển khoản**, ghi lại mã đơn và tổng tiền.
++2. Chạy:
++   ```bash
++   npm run sepay:simulate -- DH-XXXXXXXX <tổng tiền>
++   ```
++   Script ký HMAC-SHA256 giống hệt webhook của SePay. Kết quả `MATCHED`: đơn tự chuyển Đã thanh toán + Đã xác nhận.
++3. Thử sai số tiền → `AMOUNT_MISMATCH`, đơn giữ nguyên. Xem ở **Quản trị → Giao dịch ngân hàng**.
++
++## 6. Xử lý sự cố thường gặp
++
++| Hiện tượng | Cách xử lý |
++|---|---|
++| Hardhat báo `You are currently using Node.js v20` | `nvm use 22` (hoặc `nvm alias default 22`) |
++| Sửa `.env` mà không thấy tác dụng | Dừng `npm run dev:api` (Ctrl+C) rồi chạy lại |
++| Lỗi 1501 "Blockchain is not configured" | Thiếu `INVOICE_CONTRACT_ADDRESS` / `CHAIN_PRIVATE_KEY` trong `apps/api/.env` |
++| Lỗi 1701 "ETH payment is not configured" | Thiếu `PAYMENT_CONTRACT_ADDRESS`, hoặc chưa khởi động lại API |
++| `sepay:simulate` trả HTTP 503 | API chưa có `SEPAY_WEBHOOK_SECRET`: điền vào `.env` rồi khởi động lại API |
++| MetaMask hiện 0,00 US$ | Bình thường: ETH trên chain cục bộ không có giá. Xem số ETH ở mục Token |
++| Mở `http://127.0.0.1:8545` thấy "Connection header did not include 'upgrade'" | Bình thường: Anvil chỉ nhận JSON-RPC (POST), chain vẫn chạy tốt |
++| Đã xóa chain (`docker compose down -v`) | Deploy lại 2 contract, cập nhật 2 địa chỉ trong `.env`. Hóa đơn và thanh toán cũ trên chain không còn. Trong MetaMask: Cài đặt → Nâng cao → Xóa dữ liệu hoạt động |
++| Mã 2FA đúng trên điện thoại mà vẫn báo sai (1801) | Đồng hồ điện thoại hoặc máy tính bị lệch: bật "Đặt giờ tự động" trên cả 2 máy. Mỗi mã chỉ dùng 1 lần, đợi mã mới |
++| Báo "nhập sai mã quá 5 lần" (1803) | Đợi 15 phút rồi thử lại |
++| ADMIN mất điện thoại và hết mã dự phòng | `npm run mfa:reset -- <email>`, đăng nhập lại và cài 2FA mới |
++| Giải ngân / hoàn tiền ETH báo lỗi trong chi tiết đơn | Bật lại chain (`npm run chain:up`), rồi bấm **Đồng bộ với contract** trong chi tiết đơn |
++
++## 7. Ghi chú trung thực cho báo cáo
++
++- Blockchain là **chain Anvil chạy trên máy (chainId 31337)**. ETH là tiền test, không có giá trị. Ví test số 0 và số 1 dùng khóa công khai trong tài liệu Anvil/Hardhat.
++- **Tỉ giá 1 ETH = 1.000.000.000 đ là tỉ giá demo** (sửa được ở trang Cài đặt), không phải tỉ giá thị trường.
++- Thanh toán VietQR **được giả lập** bằng script ký đúng chuẩn webhook của SePay. Code nhận webhook SePay thật đã có, nhưng chưa nối với tài khoản ngân hàng thật.
++- Hardhat đã có cấu hình sẵn cho mạng thử nghiệm Sepolia, nhưng đồ án không deploy lên Sepolia (cần ETH testnet).
+diff --git a/package.json b/package.json
+index 799ca7f..011e88c 100644
+--- a/package.json
++++ b/package.json
+@@ -26,6 +26,7 @@
+         "chain:deploy:payment": "npm --prefix apps/chain run deploy:payment",
+         "test:chain": "npm --prefix apps/chain test",
+         "sepay:simulate": "npm --prefix apps/api run sepay:simulate --",
++        "mfa:reset": "npm --prefix apps/api run mfa:reset --",
+         "tunnel:api": "docker run --rm cloudflare/cloudflared:latest tunnel --no-autoupdate --url http://host.docker.internal:8080"
+     }
+ }

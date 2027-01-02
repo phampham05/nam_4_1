@@ -2,7 +2,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { closeDatabase } from '../../src/config/database.js';
-import { cleanupTestUsers, grantRole, uniqueEmail } from '../helpers/test-utils.js';
+import { cleanupTestUsers, grantRole, uniqueEmail, loginForToken } from '../helpers/test-utils.js';
 
 /**
  * Integration test: phân quyền RBAC (ADMIN / STAFF / USER) và ABAC (quyền sở hữu).
@@ -22,8 +22,7 @@ describe('Users + RBAC/ABAC (integration)', () => {
   async function registerAndLogin(email, role) {
     const reg = await request(app).post('/auth/register').send({ email, password }).expect(200);
     if (role) await grantRole(email, role);
-    const login = await request(app).post('/auth/token').send({ email, password }).expect(200);
-    return { id: reg.body.result.id, token: login.body.result.token };
+    return { id: reg.body.result.id, token: await loginForToken(app, email, password) };
   }
 
   beforeAll(async () => {

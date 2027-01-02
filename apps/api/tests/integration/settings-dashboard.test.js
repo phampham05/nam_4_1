@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { closeDatabase, pool } from '../../src/config/database.js';
 import { lowStockBooks } from '../../src/modules/dashboard/dashboard.repository.js';
-import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail } from '../helpers/test-utils.js';
+import { cleanupTestBooks, cleanupTestUsers, grantRole, TEST_BOOK_PREFIX, uniqueEmail, loginForToken } from '../helpers/test-utils.js';
 
 /** Integration test Giai đoạn 3B: Cài đặt cửa hàng + Dashboard. Cài đặt gốc được khôi phục sau khi chạy. */
 describe('Settings + Dashboard (integration)', () => {
@@ -18,7 +18,7 @@ describe('Settings + Dashboard (integration)', () => {
   async function login(email, role) {
     await request(app).post('/auth/register').send({ email, password }).expect(200);
     if (role) await grantRole(email, role);
-    return (await request(app).post('/auth/token').send({ email, password }).expect(200)).body.result.token;
+    return loginForToken(app, email, password);
   }
 
   const saveSettings = (token, body) => request(app).put('/settings').set(auth(token)).send(body);

@@ -5,11 +5,12 @@ import Button from '../../components/ui/Button.jsx';
 import Card from '../../components/ui/Card.jsx';
 import { inputClass, labelClass } from '../../components/ui/styles.js';
 import { errorMessage } from '../../lib/errors.js';
+import TwoFactorCard from '../mfa/TwoFactorCard.jsx';
 import { shopApi } from './shopApi.js';
 
 const blankToNull = (value) => (value.trim() === '' ? null : value.trim());
 
-/** Hồ sơ cá nhân (tên, SĐT, địa chỉ mặc định khi đặt hàng) + đổi mật khẩu */
+/** Hồ sơ cá nhân (tên, SĐT, địa chỉ mặc định khi đặt hàng) + đổi mật khẩu + xác thực 2 lớp (6B) */
 export default function AccountPage() {
   const { user, reloadUser } = useAuth();
   const toast = useToast();
@@ -116,6 +117,8 @@ export default function AccountPage() {
           </Button>
         </form>
       </Card>
+
+      <TwoFactorCard />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { env, isProduction } from '../../config/env.js';
 import { authenticate, currentAuth, extractBearerToken } from '../../middlewares/auth.js';
 import { authRateLimiter } from '../../middlewares/rate-limit.js';
 import { validateBody } from '../../middlewares/validate.js';
+import { mfaActivateSchema, mfaLoginSchema, mfaSetupSchema } from '../mfa/mfa.schemas.js';
 import * as userService from '../users/user.service.js';
 import { changePasswordSchema, introspectSchema, loginSchema, registerSchema } from './auth.schemas.js';
 import * as authService from './auth.service.js';
@@ -52,6 +53,45 @@ function readRefreshCookie(req, area = 'shop') {
 
 const userAgentOf = (req) => req.get('user-agent') ?? null;
 
+/**
+ * Trả kết quả đăng nhập:
+ * - Đủ điều kiện -> đặt cookie refresh + { token, authenticated: true }
+ * - Còn thiếu bước 2FA -> KHÔNG đặt cookie, chỉ trả { authenticated: false, mfaRequired | mfaSetupRequired, mfaToken }
+ */
+function sendLoginResult(res, result, area = 'shop') {
+  if (result.mfaToken) {
+    const { mfaToken, mfaRequired = false, mfaSetupRequired = false } = result;
+    return res.json(ok({ authenticated: false, mfaRequired, mfaSetupRequired, mfaToken }));
+  }
+  setRefreshCookie(res, result.refreshToken, area);
+  const extra = {};
+  if (result.recoveryCodes) extra.recoveryCodes = result.recoveryCodes;
+  if (result.recoveryCodesLeft !== undefined) extra.recoveryCodesLeft = result.recoveryCodesLeft;
+  return res.json(ok({ token: result.token, authenticated: true, ...extra }));
+}
+
+/**
+ * Bước 2 của đăng nhập có 2FA (Giai đoạn 6B), đăng ký cho cả 2 khu:
+ * - /auth/2fa/*       : khu khách (cookie np_refresh)
+ * - /auth/admin/2fa/* : khu quản trị (cookie np_admin_refresh)
+ */
+function registerMfaLoginRoutes(router, prefix, area) {
+  router.post(`${prefix}/2fa/verify`, authRateLimiter, validateBody(mfaLoginSchema), async (req, res) => {
+    const { mfaToken, code, recoveryCode } = req.body;
+    sendLoginResult(res, await authService.completeMfaLogin(mfaToken, { code, recoveryCode }, userAgentOf(req), area), area);
+  });
+
+  // ADMIN đăng nhập lần đầu: bắt buộc cài 2FA trước khi nhận token
+  router.post(`${prefix}/2fa/setup`, authRateLimiter, validateBody(mfaSetupSchema), async (req, res) => {
+    res.json(ok(await authService.startRequiredSetup(req.body.mfaToken, area)));
+  });
+
+  router.post(`${prefix}/2fa/activate`, authRateLimiter, validateBody(mfaActivateSchema), async (req, res) => {
+    const { mfaToken, code } = req.body;
+    sendLoginResult(res, await authService.completeRequiredSetup(mfaToken, code, userAgentOf(req), area), area);
+  });
+}
+
 export const authRouter = Router();
 
 authRouter.post('/register', authRateLimiter, validateBody(registerSchema), async (req, res) => {
@@ -61,10 +101,10 @@ authRouter.post('/register', authRateLimiter, validateBody(registerSchema), asyn
 // Giữ nguyên đường dẫn /auth/token và dạng phản hồi { token, authenticated } để frontend cũ chạy được
 authRouter.post('/token', authRateLimiter, validateBody(loginSchema), async (req, res) => {
   const { email, password, area } = req.body;
-  const { token, refreshToken } = await authService.login(email, password, userAgentOf(req), { area });
-  setRefreshCookie(res, refreshToken);
-  res.json(ok({ token, authenticated: true }));
+  sendLoginResult(res, await authService.login(email, password, userAgentOf(req), { area }));
 });
+
+registerMfaLoginRoutes(authRouter, '', 'shop');
 
 authRouter.post('/refresh', authRateLimiter, async (req, res) => {
   try {
@@ -100,10 +140,10 @@ authRouter.post('/change-password', authenticate, validateBody(changePasswordSch
 
 authRouter.post('/admin/token', authRateLimiter, validateBody(loginSchema), async (req, res) => {
   const { email, password } = req.body;
-  const { token, refreshToken } = await authService.login(email, password, userAgentOf(req), { area: 'admin' });
-  setRefreshCookie(res, refreshToken, 'admin');
-  res.json(ok({ token, authenticated: true }));
+  sendLoginResult(res, await authService.login(email, password, userAgentOf(req), { area: 'admin' }), 'admin');
 });
+
+registerMfaLoginRoutes(authRouter, '/admin', 'admin');
 
 authRouter.post('/admin/refresh', authRateLimiter, async (req, res) => {
   try {

@@ -25,7 +25,8 @@ export const authDocs = {
       summary: 'Đăng nhập: trả access token, đặt refresh token vào cookie httpOnly',
       description:
         'Phiên KHÁCH HÀNG (cookie np_refresh). Web cửa hàng gửi thêm area = "shop" để chặn tài khoản nhân viên (1036). ' +
-        'Bỏ trống area (Swagger) -> đăng nhập được mọi tài khoản như trước.',
+        'Bỏ trống area (Swagger) -> đăng nhập được mọi tài khoản như trước. ' +
+        'Tài khoản đã bật 2FA / ADMIN: trả { authenticated: false, mfaRequired | mfaSetupRequired, mfaToken } -> làm tiếp ở /auth/2fa/*.',
       requestBody: jsonBody(
         {
           email: { type: 'string', example: 'a@gmail.com' },
@@ -41,6 +42,7 @@ export const authDocs = {
     post: {
       tags,
       summary: 'Đăng nhập KHU QUẢN TRỊ (chỉ ADMIN / STAFF) - phiên riêng, cookie np_admin_refresh (path /auth/admin)',
+      description: 'ADMIN luôn phải qua 2FA: chưa cài -> mfaSetupRequired (cài ở /auth/admin/2fa/setup + activate); đã cài -> mfaRequired (/auth/admin/2fa/verify).',
       requestBody: jsonBody(
         { email: { type: 'string', example: 'admin@admin.com' }, password: { type: 'string', example: '12345678' } },
         ['email', 'password'],

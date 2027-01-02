@@ -18,7 +18,6 @@ export const userDocs = {
         phone: { type: 'string', example: '0912345678' },
         address: { type: 'string' },
         bio: { type: 'string' },
-        twoFactorEnabled: { type: 'boolean' },
       }),
       responses: stdResponses(),
     },

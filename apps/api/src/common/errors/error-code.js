@@ -72,6 +72,15 @@ export const ErrorCode = Object.freeze({
   CRYPTO_ORDER_NOT_PAYABLE: { code: 1702, message: 'This order cannot be paid with ETH now', status: 400 },
   CRYPTO_PAYMENT_NOT_FOUND: { code: 1703, message: 'No ETH payment found on the blockchain for this order yet', status: 409 },
   CRYPTO_PAYMENT_MISMATCH: { code: 1704, message: 'On-chain payment does not match this order', status: 409 },
+  // ----- Xác thực 2 lớp TOTP (Giai đoạn 6B)
+  MFA_INVALID_CODE: { code: 1801, message: 'Two-factor code is invalid', status: 400 },
+  MFA_CHALLENGE_INVALID: { code: 1802, message: 'Two-factor sign-in session is invalid or expired, please sign in again', status: 401 },
+  MFA_LOCKED: { code: 1803, message: 'Too many wrong two-factor codes, please try again later', status: 429 },
+  MFA_ALREADY_ENABLED: { code: 1804, message: 'Two-factor authentication is already enabled', status: 400 },
+  MFA_NOT_ENABLED: { code: 1805, message: 'Two-factor authentication is not enabled', status: 400 },
+  MFA_SETUP_NOT_STARTED: { code: 1806, message: 'Two-factor setup has not been started', status: 400 },
+  MFA_REQUIRED_FOR_ADMIN: { code: 1807, message: 'Two-factor authentication is mandatory for ADMIN accounts', status: 403 },
+  MFA_SETUP_REQUIRED: { code: 1808, message: 'ADMIN accounts must set up two-factor authentication before signing in', status: 403 },
 });
 
 /** Kiểm tra một chuỗi có phải tên mã lỗi hợp lệ không, vd: 'BOOK_NOT_FOUND' */

@@ -26,14 +26,13 @@ describe('Tài khoản có sẵn từ bản Java (integration)', () => {
     expect(res.body.result.authenticated).toBe(true);
   });
 
-  it('admin@admin.com / 12345678 đăng nhập được và có quyền ADMIN', async () => {
-    const login = await request(app).post('/auth/token').send({ email: 'admin@admin.com', password: '12345678' });
+  it('admin@admin.com / 12345678 đúng mật khẩu -> chuyển sang bước 2FA bắt buộc của ADMIN (Giai đoạn 6B)', async () => {
+    const login = await request(app).post('/auth/admin/token').send({ email: 'admin@admin.com', password: '12345678' });
     expect(login.status).toBe(200);
-
-    const me = await request(app)
-      .get('/users/my-info')
-      .set('Authorization', `Bearer ${login.body.result.token}`)
-      .expect(200);
-    expect(me.body.result.roles.map((r) => r.name)).toContain('ADMIN');
+    // Chưa cài 2FA -> mfaSetupRequired; đã cài bằng Google Authenticator -> mfaRequired. Cả 2 đều chưa cấp token.
+    expect(login.body.result.authenticated).toBe(false);
+    expect(login.body.result.mfaRequired || login.body.result.mfaSetupRequired).toBe(true);
+    expect(login.body.result.token).toBeUndefined();
+    expect(login.headers['set-cookie']).toBeUndefined();
   });
 });

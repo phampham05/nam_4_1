@@ -3,6 +3,8 @@ import { AppError } from '../../common/errors/app-error.js';
 import { DUMMY_PASSWORD_HASH, verifyPassword } from '../../common/password.js';
 import { pool, withTransaction } from '../../config/database.js';
 import { env } from '../../config/env.js';
+import { signChallenge, verifyChallenge } from '../mfa/challenge-token.js';
+import * as mfaService from '../mfa/mfa.service.js';
 import { findUserByEmail, findUserById, loadRolesForUsers } from '../users/user.repository.js';
 import {
   invalidateToken,
@@ -80,7 +82,55 @@ export async function login(email, password, userAgent, { area } = {}) {
 
   assertActive(user);
   await assertArea(pool, user, area); // chỉ kiểm tra SAU khi đúng mật khẩu -> không lộ thông tin tài khoản
+
+  // Giai đoạn 6B: đúng mật khẩu mới chỉ là bước 1.
+  // - Đã bật 2FA -> chưa cấp token, trả "vé" mfaToken để nhập mã 6 số ở bước 2
+  // - ADMIN chưa cài 2FA -> bắt buộc cài ngay (vé purpose 'setup'), cài xong mới cấp token
+  if (await mfaService.isMfaEnabled(pool, user.id)) {
+    return { mfaRequired: true, mfaToken: signChallenge({ userId: user.id, area, purpose: 'login' }) };
+  }
+  if (await mfaService.isMfaRequired(pool, user.id)) {
+    return { mfaSetupRequired: true, mfaToken: signChallenge({ userId: user.id, area, purpose: 'setup' }) };
+  }
   return issueTokens(pool, user, userAgent);
+}
+
+/**
+ * Vé 2FA chỉ dùng được ở đúng khu đã cấp: vé của /auth/admin/token chỉ dùng ở /auth/admin/2fa/*,
+ * vé của /auth/token chỉ dùng ở /auth/2fa/* (mỗi khu đặt cookie refresh riêng).
+ */
+async function loadChallengeUser(mfaToken, purpose, routeArea) {
+  const challenge = verifyChallenge(mfaToken, purpose);
+  const isAdminRoute = routeArea === 'admin';
+  if ((challenge.area === 'admin') !== isAdminRoute) throw new AppError('MFA_CHALLENGE_INVALID');
+
+  const user = await findUserById(pool, challenge.userId);
+  if (!user) throw new AppError('MFA_CHALLENGE_INVALID');
+  assertActive(user);
+  await assertArea(pool, user, challenge.area); // quyền có thể đã bị gỡ trong 5 phút chờ nhập mã
+  return user;
+}
+
+/** Bước 2 đăng nhập: mã 6 số hoặc mã dự phòng đúng -> cấp token như đăng nhập thường */
+export async function completeMfaLogin(mfaToken, { code, recoveryCode }, userAgent, routeArea) {
+  const user = await loadChallengeUser(mfaToken, 'login', routeArea);
+  const { method } = await mfaService.verifySecondFactor(user.id, { code, recoveryCode });
+  const tokens = await issueTokens(pool, user, userAgent);
+  const recoveryCodesLeft = method === 'recovery' ? (await mfaService.getStatus(user.id)).recoveryCodesLeft : undefined;
+  return { ...tokens, recoveryCodesLeft };
+}
+
+/** ADMIN đăng nhập lần đầu: tạo mã QR để cài Google Authenticator */
+export async function startRequiredSetup(mfaToken, routeArea) {
+  const user = await loadChallengeUser(mfaToken, 'setup', routeArea);
+  return mfaService.startSetup(user.id);
+}
+
+/** ADMIN nhập đúng mã lần đầu -> bật 2FA + cấp token + 10 mã dự phòng */
+export async function completeRequiredSetup(mfaToken, code, userAgent, routeArea) {
+  const user = await loadChallengeUser(mfaToken, 'setup', routeArea);
+  const { recoveryCodes } = await mfaService.confirmSetup(user.id, code);
+  return { ...(await issueTokens(pool, user, userAgent)), recoveryCodes };
 }
 
 /**
@@ -106,6 +156,11 @@ export async function refresh(rawToken, userAgent, { area } = {}) {
     const user = await findUserById(conn, stored.user_id);
     if (!user) return { ok: false, reason: 'UNAUTHENTICATED' };
     if (user.status === 'DISABLED') return { ok: false, reason: 'ACCOUNT_DISABLED' };
+    // ADMIN chưa cài 2FA (vd: phiên cũ từ trước Giai đoạn 6B) -> không gia hạn, phải đăng nhập lại và cài 2FA
+    if ((await mfaService.isMfaRequired(conn, user.id)) && !(await mfaService.isMfaEnabled(conn, user.id))) {
+      await revokeRefreshToken(conn, stored.id, null);
+      return { ok: false, reason: 'MFA_SETUP_REQUIRED' };
+    }
     // Phiên quản trị: nhân viên bị gỡ quyền thì không gia hạn được nữa
     if (area === 'admin' && !(await isStaffUser(conn, user.id))) {
       await revokeRefreshToken(conn, stored.id, null);

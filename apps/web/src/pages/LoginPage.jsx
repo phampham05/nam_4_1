@@ -5,6 +5,7 @@ import MaterialIcon from '../components/MaterialIcon.jsx';
 import Button from '../components/ui/Button.jsx';
 import { inputClass, labelClass } from '../components/ui/styles.js';
 import { errorMessage } from '../lib/errors.js';
+import MfaLoginStep from './MfaLoginStep.jsx';
 
 const FEATURES = [
   { icon: 'inventory_2', text: 'Quản lý kho sách, nhập/xuất Excel, JSON, XML' },
@@ -48,6 +49,8 @@ export default function LoginPage({ area = 'shop' }) {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  // Giai đoạn 6B: đúng mật khẩu nhưng cần thêm mã 2FA -> { mfaRequired | mfaSetupRequired, mfaToken }
+  const [challenge, setChallenge] = useState(null);
 
   const from = location.state?.from;
   if (status === 'authenticated') return <Navigate to={from ?? copy.home} replace />;
@@ -57,7 +60,12 @@ export default function LoginPage({ area = 'shop' }) {
     setSubmitting(true);
     setError('');
     try {
-      await login(form.email.trim(), form.password);
+      const result = await login(form.email.trim(), form.password);
+      if (result?.mfa) {
+        setChallenge(result.mfa);
+        setForm((current) => ({ ...current, password: '' }));
+        return;
+      }
       navigate(from ?? copy.home, { replace: true });
     } catch (err) {
       if (err.code === 1006) setError('Email hoặc mật khẩu không đúng');
@@ -105,69 +113,80 @@ export default function LoginPage({ area = 'shop' }) {
         <p className="relative text-sm text-blue-200">© PP Bookstore</p>
       </div>
 
-      {/* Form đăng nhập */}
+      {/* Form đăng nhập (bước 1) hoặc bước 2FA (bước 2) */}
       <div className="flex items-center justify-center p-12">
-        <form onSubmit={handleSubmit} className="w-full max-w-sm">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">{copy.title}</h1>
-          <p className="mt-1 mb-8 text-sm text-slate-500">{copy.subtitle}</p>
+        {challenge ? (
+          <MfaLoginStep
+            challenge={challenge}
+            onDone={() => navigate(from ?? copy.home, { replace: true })}
+            onRestart={(message) => {
+              setChallenge(null);
+              setError(message);
+            }}
+          />
+        ) : (
+          <form onSubmit={handleSubmit} className="w-full max-w-sm">
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900">{copy.title}</h1>
+            <p className="mt-1 mb-8 text-sm text-slate-500">{copy.subtitle}</p>
 
-          <label className="mb-4 block">
-            <span className={labelClass}>Email</span>
-            <input className={inputClass} type="email" autoComplete="username" placeholder="ban@vidu.com" required value={form.email} onChange={update('email')} />
-          </label>
-          <label className="mb-6 block">
-            <span className={labelClass}>Mật khẩu</span>
-            <span className="relative block">
-              <input className={`${inputClass} pr-11`} type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={form.password} onChange={update('password')} />
-              <button
-                type="button"
-                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700"
-                onClick={() => setShowPassword((s) => !s)}
-              >
-                <MaterialIcon className="text-[20px]">{showPassword ? 'visibility_off' : 'visibility'}</MaterialIcon>
-              </button>
-            </span>
-          </label>
+            <label className="mb-4 block">
+              <span className={labelClass}>Email</span>
+              <input className={inputClass} type="email" autoComplete="username" placeholder="ban@vidu.com" required value={form.email} onChange={update('email')} />
+            </label>
+            <label className="mb-6 block">
+              <span className={labelClass}>Mật khẩu</span>
+              <span className="relative block">
+                <input className={`${inputClass} pr-11`} type={showPassword ? 'text' : 'password'} autoComplete="current-password" required value={form.password} onChange={update('password')} />
+                <button
+                  type="button"
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-700"
+                  onClick={() => setShowPassword((s) => !s)}
+                >
+                  <MaterialIcon className="text-[20px]">{showPassword ? 'visibility_off' : 'visibility'}</MaterialIcon>
+                </button>
+              </span>
+            </label>
 
-          {error ? (
-            <p role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">
-              <MaterialIcon className="text-[18px]">error</MaterialIcon>
-              {error === 'STAFF' ? (
-                <span>
-                  Tài khoản nhân viên không mua hàng ở cửa hàng.{' '}
-                  <Link to="/admin/login" className="font-semibold underline">
-                    Đăng nhập quản trị
-                  </Link>
-                </span>
-              ) : (
-                error
-              )}
-            </p>
-          ) : null}
+            {error ? (
+              <p role="alert" className="mb-4 flex items-center gap-2 rounded-lg bg-red-50 px-3.5 py-2.5 text-sm text-red-700 ring-1 ring-red-100">
+                <MaterialIcon className="text-[18px]">error</MaterialIcon>
+                {error === 'STAFF' ? (
+                  <span>
+                    Tài khoản nhân viên không mua hàng ở cửa hàng.{' '}
+                    <Link to="/admin/login" className="font-semibold underline">
+                      Đăng nhập quản trị
+                    </Link>
+                  </span>
+                ) : (
+                  error
+                )}
+              </p>
+            ) : null}
 
-          <Button type="submit" variant="primary" icon="login" disabled={submitting} className="w-full">
-            {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
-          </Button>
-          {area === 'admin' ? (
-            <p className="mt-5 text-center text-sm text-slate-500">
-              <Link to="/" className="hover:text-blue-600">
-                Về cửa hàng
-              </Link>
-            </p>
-          ) : (
-            <p className="mt-5 text-center text-sm text-slate-500">
-              Chưa có tài khoản?{' '}
-              <Link to="/register" className="font-semibold text-blue-600 hover:underline">
-                Đăng ký
-              </Link>
-              {' · '}
-              <Link to="/" className="hover:text-blue-600">
-                Về cửa hàng
-              </Link>
-            </p>
-          )}
-        </form>
+            <Button type="submit" variant="primary" icon="login" disabled={submitting} className="w-full">
+              {submitting ? 'Đang đăng nhập...' : 'Đăng nhập'}
+            </Button>
+            {area === 'admin' ? (
+              <p className="mt-5 text-center text-sm text-slate-500">
+                <Link to="/" className="hover:text-blue-600">
+                  Về cửa hàng
+                </Link>
+              </p>
+            ) : (
+              <p className="mt-5 text-center text-sm text-slate-500">
+                Chưa có tài khoản?{' '}
+                <Link to="/register" className="font-semibold text-blue-600 hover:underline">
+                  Đăng ký
+                </Link>
+                {' · '}
+                <Link to="/" className="hover:text-blue-600">
+                  Về cửa hàng
+                </Link>
+              </p>
+            )}
+          </form>
+        )}
       </div>
     </div>
   );

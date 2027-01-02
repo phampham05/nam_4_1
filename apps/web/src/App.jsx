@@ -10,6 +10,7 @@ import ReviewsPage from './features/reviews/ReviewsPage.jsx';
 import SettingsPage from './features/settings/SettingsPage.jsx';
 import UsersPage from './features/users/UsersPage.jsx';
 import VerifyPage from './features/verify/VerifyPage.jsx';
+import SecurityPage from './features/mfa/SecurityPage.jsx';
 import AdminLayout, { ADMIN_PERMISSIONS } from './layouts/AdminLayout.jsx';
 import AccountPage from './features/shop/AccountPage.jsx';
 import BookDetailPage from './features/shop/BookDetailPage.jsx';
@@ -84,6 +85,7 @@ export default function App() {
           <Route path="books/trash" element={guard('BOOK_MANAGE', <TrashPage />)} />
           <Route path="orders" element={guard('ORDER_MANAGE', <OrdersPage />)} />
           <Route path="payments" element={guard('ORDER_MANAGE', <BankTransactionsPage />)} />
+          <Route path="security" element={<SecurityPage />} />
         </Route>
       </Route>
 
